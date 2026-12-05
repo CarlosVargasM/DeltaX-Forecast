@@ -1,1 +1,98 @@
-IiIiVmVyaWZ5IERTU0FUIG9uIExpbnV4IHdpdGggdHdvIHVwc3RyZWFtIGV4cGVyaW1lbnRzLgoKVXNhZ2U6IHB5dGhvbiB0b29scy9jaGVja19kc3NhdC5weSBCSU4gTU9ERUxfREFUQSBFWFBFUklNRU5UUwoKVmVyaWZpZWQgd2l0aCB0aGUgRFNTQVQgNC44LjIgYmluYXJ5IGFuZCBEYXRhIGZvbGRlciBzaGlwcGVkIHdpdGgKRFNTQVRUb29scyAzLjAuMiwgYW5kIGdpdGh1Yi5jb20vRFNTQVQvZHNzYXQtY3NtLWRhdGEgcmV2aXNpb24KOTljOTViMzQwYWNiOTUxNWMyZDBhOGFiNTgyZjVmYmJmMDc2ZjM0NS4gT3V0cHV0IGlzIENTVi4KVGhlc2UgZXhwZXJpbWVudHMgdGVzdCBleGVjdXRpb24gYW5kIG91dHB1dCBleHRyYWN0aW9uLgoiIiIKCmltcG9ydCBhcmdwYXJzZQppbXBvcnQgY3N2CmltcG9ydCBvcwpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKaW1wb3J0IHNodXRpbAppbXBvcnQgc3VicHJvY2VzcwppbXBvcnQgc3lzCmltcG9ydCB0ZW1wZmlsZQoKCkNBU0VTID0gKAogICAgKCJNYWl6ZSIsICJJQldBODMwMSIsICJNWiIsICJNWkNFUjA0OCIpLAogICAgKCJEcnliZWFuIiwgIkNDUEE4NjI5IiwgIkJOIiwgIkNSR1JPMDQ4IiksCikKCgpkZWYgcnVuX2Nhc2UoYmluYXJ5LCBtb2RlbF9kYXRhLCBleHBlcmltZW50cywgY2FzZSk6CiAgICBjcm9wLCBleHBlcmltZW50LCBjb2RlLCBtb2RlbCA9IGNhc2UKICAgIGlucHV0cyA9IGV4cGVyaW1lbnRzIC8gY3JvcAogICAgb2JzZXJ2ZWRfZmlsZSA9IGlucHV0cyAvIGYie2V4cGVyaW1lbnR9Lntjb2RlfUEiCiAgICBvYnNlcnZlZCA9IG5leHQoCiAgICAgICAgZmxvYXQobGluZS5zcGxpdCgpWzFdKQogICAgICAgIGZvciBsaW5lIGluIG9ic2VydmVkX2ZpbGUucmVhZF90ZXh0KGVuY29kaW5nPSJsYXRpbi0xIikuc3BsaXRsaW5lcygpCiAgICAgICAgaWYgbGluZS5zcGxpdCgpWzoxXSA9PSBbIjEiXQogICAgKQoKICAgIHdpdGggdGVtcGZpbGUuVGVtcG9yYXJ5RGlyZWN0b3J5KHByZWZpeD0iZHgtZHNzYXQtIikgYXMgZGlyZWN0b3J5OgogICAgICAgIHdvcmsgPSBQYXRoKGRpcmVjdG9yeSkKICAgICAgICBmb3IgZXh0ZW5zaW9uIGluICgiWCIsICJBIiwgIlQiKToKICAgICAgICAgICAgZmlsZW5hbWUgPSBmIntleHBlcmltZW50fS57Y29kZX17ZXh0ZW5zaW9ufSIKICAgICAgICAgICAgc2h1dGlsLmNvcHkyKGlucHV0cyAvIGZpbGVuYW1lLCB3b3JrIC8gZmlsZW5hbWUpCiAgICAgICAgcGF0aHMgPSB7CiAgICAgICAgICAgICJXRUQiOiBleHBlcmltZW50cyAvICJXZWF0aGVyIiwKICAgICAgICAgICAgIlNMRCI6IGV4cGVyaW1lbnRzIC8gIlNvaWwiLAogICAgICAgICAgICAiQ1JEIjogbW9kZWxfZGF0YSAvICJHZW5vdHlwZSIsCiAgICAgICAgICAgICJTVEQiOiBtb2RlbF9kYXRhIC8gIlN0YW5kYXJkRGF0YSIsCiAgICAgICAgICAgICJQU0QiOiBtb2RlbF9kYXRhIC8gIlBlc3QiLAogICAgICAgIH0KICAgICAgICBmb3Iga2V5LCB0YXJnZXQgaW4gcGF0aHMuaXRlbXMoKToKICAgICAgICAgICAgKHdvcmsgLyBrZXkpLnN5bWxpbmtfdG8odGFyZ2V0LCB0YXJnZXRfaXNfZGlyZWN0b3J5PVRydWUpCiAgICAgICAgKHdvcmsgLyAiU0lNVUxBVElPTi5DREUiKS5zeW1saW5rX3RvKG1vZGVsX2RhdGEgLyAiU0lNVUxBVElPTi5DREUiKQogICAgICAgIHByb2ZpbGUgPSAiIi5qb2luKGYie2tleX0gICAge3dvcmsgLyBrZXl9XG4iIGZvciBrZXkgaW4gcGF0aHMpCiAgICAgICAgcHJvZmlsZSArPSBmIk17Y29kZX0gICAge3dvcmt9IGRzY3NtMDQ4IHttb2RlbH1cbiIKICAgICAgICAod29yayAvICJEU1NBVFBSTy5MNDgiKS53cml0ZV90ZXh0KHByb2ZpbGUpCiAgICAgICAgcmVzdWx0ID0gc3VicHJvY2Vzcy5ydW4oCiAgICAgICAgICAgIFtiaW5hcnksICJDIiwgZiJ7ZXhwZXJpbWVudH0ue2NvZGV9WCIsICIxIl0sCiAgICAgICAgICAgIGN3ZD13b3JrLAogICAgICAgICAgICBlbnY9eyoqb3MuZW52aXJvbiwgIkRTU0FUX0hPTUUiOiBmInttb2RlbF9kYXRhfS8ifSwKICAgICAgICAgICAgc3RkaW49c3VicHJvY2Vzcy5ERVZOVUxMLAogICAgICAgICAgICBjYXB0dXJlX291dHB1dD1UcnVlLAogICAgICAgICAgICB0ZXh0PVRydWUsCiAgICAgICAgICAgIGVycm9ycz0icmVwbGFjZSIsCiAgICAgICAgICAgIHRpbWVvdXQ9NjAsCiAgICAgICAgKQogICAgICAgIHN1bW1hcnkgPSB3b3JrIC8gIlN1bW1hcnkuT1VUIgogICAgICAgIGlmIHJlc3VsdC5yZXR1cm5jb2RlIG9yIG5vdCBzdW1tYXJ5LmlzX2ZpbGUoKToKICAgICAgICAgICAgZGlhZ25vc3RpYyA9IChyZXN1bHQuc3Rkb3V0ICsgcmVzdWx0LnN0ZGVycikucmVwbGFjZSgiXHgwMCIsICIiKS5zdHJpcCgpCiAgICAgICAgICAgIHJhaXNlIFJ1bnRpbWVFcnJvcihmIntleHBlcmltZW50fTogRFNTQVQgZmFsbMOzICh7cmVzdWx0LnJldHVybmNvZGV9KVxue2RpYWdub3N0aWN9IikKICAgICAgICBsaW5lcyA9IHN1bW1hcnkucmVhZF90ZXh0KGVuY29kaW5nPSJsYXRpbi0xIikuc3BsaXRsaW5lcygpCiAgICAgICAgaGVhZGVyID0gbmV4dChsaW5lIGZvciBsaW5lIGluIGxpbmVzIGlmIGxpbmUuc3RhcnRzd2l0aCgiQCIpIGFuZCAiSFdBTSIgaW4gbGluZSkKICAgICAgICByb3cgPSBuZXh0KGxpbmUgZm9yIGxpbmUgaW4gbGluZXNbbGluZXMuaW5kZXgoaGVhZGVyKSArIDE6XSBpZiBsaW5lLnN0cmlwKCkpCiAgICAgICAgc3RhcnQgPSBoZWFkZXIuaW5kZXgoIkhXQU0iKSAtIDQKICAgICAgICBzaW11bGF0ZWQgPSBpbnQocm93W3N0YXJ0OnN0YXJ0ICsgOF0pCiAgICAgICAgaWYgc2ltdWxhdGVkIDwgMCBvciBvYnNlcnZlZCA8PSAwOgogICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKGYie2V4cGVyaW1lbnR9OiByZW5kaW1pZW50byBzaW11bGFkbyB1IG9ic2VydmFkbyBpbnbDoWxpZG8iKQogICAgICAgIHJldHVybiBjcm9wLCBleHBlcmltZW50LCBtb2RlbCwgc2ltdWxhdGVkLCBvYnNlcnZlZCwgcm91bmQoMTAwICogKHNpbXVsYXRlZCAvIG9ic2VydmVkIC0gMSksIDIpCgoKZGVmIG1haW4oKToKICAgIHBhcnNlciA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKGRlc2NyaXB0aW9uPV9fZG9jX18pCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCJiaW5hcnkiLCB0eXBlPVBhdGgpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCJtb2RlbF9kYXRhIiwgdHlwZT1QYXRoKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgiZXhwZXJpbWVudHMiLCB0eXBlPVBhdGgpCiAgICBhcmdzID0gcGFyc2VyLnBhcnNlX2FyZ3MoKQogICAgdHJ5OgogICAgICAgIHJvd3MgPSBbCiAgICAgICAgICAgIHJ1bl9jYXNlKGFyZ3MuYmluYXJ5LnJlc29sdmUoKSwgYXJncy5tb2RlbF9kYXRhLnJlc29sdmUoKSwgYXJncy5leHBlcmltZW50cy5yZXNvbHZlKCksIGNhc2UpCiAgICAgICAgICAgIGZvciBjYXNlIGluIENBU0VTCiAgICAgICAgXQogICAgZXhjZXB0IChPU0Vycm9yLCBWYWx1ZUVycm9yLCBTdG9wSXRlcmF0aW9uLCBSdW50aW1lRXJyb3IsIHN1YnByb2Nlc3MuVGltZW91dEV4cGlyZWQpIGFzIGVycm9yOgogICAgICAgIHBhcnNlci5leGl0KDEsIGYiRXJyb3I6IHtlcnJvcn1cbiIpCiAgICB3cml0ZXIgPSBjc3Yud3JpdGVyKHN5cy5zdGRvdXQpCiAgICB3cml0ZXIud3JpdGVyb3coKCJjdWx0aXZvIiwgImV4cGVyaW1lbnRvIiwgIm1vZGVsbyIsICJzaW11bGFkb19rZ19oYSIsICJvYnNlcnZhZG9fa2dfaGEiLCAiZGlmZXJlbmNpYV9wY3QiKSkKICAgIHdyaXRlci53cml0ZXJvd3Mocm93cykKCgppZiBfX25hbWVfXyA9PSAiX19tYWluX18iOgogICAgbWFpbigpCg==
+"""Verify DSSAT on Linux with two upstream experiments.
+
+Usage: python tools/check_dssat.py BIN MODEL_DATA EXPERIMENTS
+
+Verified with the DSSAT 4.8.2 binary and Data folder shipped with
+DSSATTools 3.0.2, and github.com/DSSAT/dssat-csm-data revision
+99c95b340acb9515c2d0a8ab582f5fbbf076f345. Output is CSV.
+These experiments test execution and output extraction.
+"""
+
+import argparse
+import csv
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+CASES = (
+    ("Maize", "IBWA8301", "MZ", "MZCER048"),
+    ("Drybean", "CCPA8629", "BN", "CRGRO048"),
+)
+
+
+def run_case(binary, model_data, experiments, case):
+    crop, experiment, code, model = case
+    inputs = experiments / crop
+    observed_file = inputs / f"{experiment}.{code}A"
+    observed = next(
+        float(line.split()[1])
+        for line in observed_file.read_text(encoding="latin-1").splitlines()
+        if line.split()[:1] == ["1"]
+    )
+
+    with tempfile.TemporaryDirectory(prefix="dx-dssat-") as directory:
+        work = Path(directory)
+        for extension in ("X", "A", "T"):
+            filename = f"{experiment}.{code}{extension}"
+            shutil.copy2(inputs / filename, work / filename)
+        paths = {
+            "WED": experiments / "Weather",
+            "SLD": experiments / "Soil",
+            "CRD": model_data / "Genotype",
+            "STD": model_data / "StandardData",
+            "PSD": model_data / "Pest",
+        }
+        for key, target in paths.items():
+            (work / key).symlink_to(target, target_is_directory=True)
+        (work / "SIMULATION.CDE").symlink_to(model_data / "SIMULATION.CDE")
+        profile = "".join(f"{key}    {work / key}\n" for key in paths)
+        profile += f"M{code}    {work} dscsm048 {model}\n"
+        (work / "DSSATPRO.L48").write_text(profile)
+        result = subprocess.run(
+            [binary, "C", f"{experiment}.{code}X", "1"],
+            cwd=work,
+            env={**os.environ, "DSSAT_HOME": f"{model_data}/"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+        )
+        summary = work / "Summary.OUT"
+        if result.returncode or not summary.is_file():
+            diagnostic = (result.stdout + result.stderr).replace("\x00", "").strip()
+            raise RuntimeError(f"{experiment}: DSSAT falló ({result.returncode})\n{diagnostic}")
+        lines = summary.read_text(encoding="latin-1").splitlines()
+        header = next(line for line in lines if line.startswith("@") and "HWAM" in line)
+        row = next(line for line in lines[lines.index(header) + 1:] if line.strip())
+        start = header.index("HWAM") - 4
+        simulated = int(row[start:start + 8])
+        if simulated < 0 or observed <= 0:
+            raise ValueError(f"{experiment}: rendimiento simulado u observado inválido")
+        return crop, experiment, model, simulated, observed, round(100 * (simulated / observed - 1), 2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("model_data", type=Path)
+    parser.add_argument("experiments", type=Path)
+    args = parser.parse_args()
+    try:
+        rows = [
+            run_case(args.binary.resolve(), args.model_data.resolve(), args.experiments.resolve(), case)
+            for case in CASES
+        ]
+    except (OSError, ValueError, StopIteration, RuntimeError, subprocess.TimeoutExpired) as error:
+        parser.exit(1, f"Error: {error}\n")
+    writer = csv.writer(sys.stdout)
+    writer.writerow(("cultivo", "experimento", "modelo", "simulado_kg_ha", "observado_kg_ha", "diferencia_pct"))
+    writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()
