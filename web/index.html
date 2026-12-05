@@ -5,10 +5,10 @@
 <title>DeltaX Forecast</title>
 <style>
 :root{color-scheme:dark;font:14px system-ui;background:#202725;color:#e8eeeb}
-*{box-sizing:border-box}a{color:#b6d9c1}body{margin:0;padding:16px}main{display:grid;grid-template-columns:minmax(220px,270px) 1fr minmax(225px,286px);gap:16px;max-width:1500px;margin:auto}
+*{box-sizing:border-box}[hidden]{display:none!important}a{color:#b6d9c1}body{margin:0;padding:16px}main{display:grid;grid-template-columns:minmax(220px,270px) 1fr minmax(225px,286px);gap:16px;max-width:1500px;margin:auto}
 .panel{background:#13251e;border:1px solid #40564a;border-radius:9px;padding:14px}
 h1{font-size:18px;margin:0 0 5px}h2{font-size:14px;margin:0 0 12px}p{line-height:1.5}small,label,dt{color:#b6c8be}
-label{display:block;margin-top:10px}input,button{font:inherit;background:#263b32;border:1px solid #476453;border-radius:5px;padding:8px;color:inherit}input{width:100%;margin-top:4px}
+label{display:block;margin-top:10px}input,button,select{font:inherit;background:#263b32;border:1px solid #476453;border-radius:5px;padding:8px;color:inherit}input,select{width:100%;margin-top:4px}
 button{cursor:pointer}button[aria-pressed=true]{background:#397956;border-color:#70aa86}:focus-visible{outline:2px solid #e5bb58;outline-offset:2px}
 .territory{min-height:420px;display:grid;grid-template-rows:auto 1fr auto;gap:12px}
 canvas{width:100%;height:clamp(210px,55vh,600px);border-radius:5px;background-color:#202725;background-image:linear-gradient(#40564a55 1px,transparent 1px),linear-gradient(90deg,#40564a55 1px,transparent 1px);background-size:32px 32px}
@@ -26,7 +26,17 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 <label>Cosecha<input name="season" required></label>
 <label>Superficie cosechada (ha)<input name="area" type="number" required min="0.0001" step="any"></label>
 <label>Unidad comercial<input name="unit" required placeholder="Ej. quintal de 100 lb"></label>
-<label>Rendimiento por hectárea<input name="yield" type="number" required min="0" step="any"></label>
+<label>Origen del rendimiento<select id="mode">
+<option value="manual">Supuesto manual</option>
+<option value="dssat">Simulación DSSAT</option>
+</select></label>
+<div id="dssat" hidden>
+<label>Archivo Summary.OUT<input id="summary" type="file" accept=".out,.OUT,.txt" disabled required></label>
+<label>Corrida DSSAT<select id="run" disabled required></select></label>
+<small id="summaryStatus" role="status"></small>
+<label>kg secos por unidad comercial<input id="mass" type="number" disabled required min="0.0001" step="any"></label>
+</div>
+<label id="manualYield">Rendimiento por hectárea<input name="yield" type="number" required min="0" step="any"></label>
 <label>Precio por unidad comercial<input name="price" type="number" required min="0" step="any"></label>
 <label>Moneda<input name="currency" required maxlength="3" pattern="[A-Za-z]{3}" placeholder="USD"></label>
 <label>Fuente de los supuestos<input name="source" required></label>
@@ -55,6 +65,65 @@ const map = document.querySelector('#map');
 const status = document.querySelector('#mapStatus');
 const format = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4});
 let scenario;
+let runs = new Map();
+const mode = document.querySelector('#mode');
+const summary = document.querySelector('#summary');
+const run = document.querySelector('#run');
+const mass = document.querySelector('#mass');
+const summaryStatus = document.querySelector('#summaryStatus');
+const initialMessage = output.textContent;
+
+function resetResult() {
+  scenario = undefined;
+  output.textContent = initialMessage;
+}
+
+function readDssat(text) {
+  let columns;
+  const rows = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('@') && /\bRUNNO\b/.test(line) && /\bHWAM\b/.test(line)) {
+      columns = {runEnd: line.indexOf('RUNNO') + 5, yieldEnd: line.indexOf('HWAM') + 4};
+    } else if (columns && /^\s*\d+\s/.test(line)) {
+      const id = line.slice(0, columns.runEnd).trim();
+      const raw = line.slice(columns.yieldEnd - 8, columns.yieldEnd).trim();
+      const yieldKg = Number(raw);
+      if (!/^\d+$/.test(id) || rows.has(id)) throw new Error('Corrida inválida o duplicada.');
+      rows.set(id, raw && Number.isFinite(yieldKg) && yieldKg >= 0 ? yieldKg : null);
+    }
+  }
+  return new Map([...rows].filter(([, value]) => value !== null));
+}
+
+mode.addEventListener('change', () => {
+  const isDssat = mode.value === 'dssat';
+  document.querySelector('#dssat').hidden = !isDssat;
+  document.querySelector('#manualYield').hidden = isDssat;
+  form.elements.yield.disabled = isDssat;
+  for (const input of [summary, run, mass]) input.disabled = !isDssat;
+  resetResult();
+});
+
+summary.addEventListener('change', async () => {
+  resetResult();
+  const file = summary.files[0];
+  runs = new Map();
+  run.replaceChildren();
+  summaryStatus.textContent = '';
+  if (!file) return;
+  try {
+    const parsed = readDssat(await file.text());
+    if (summary.files[0] !== file) return;
+    if (!parsed.size) throw new Error('El archivo no contiene corridas con rendimiento seco válido.');
+    runs = parsed;
+    for (const [id, yieldKg] of runs) run.add(new Option(id + ' · ' + format.format(yieldKg) + ' kg/ha', id));
+    summaryStatus.textContent = 'HWAM · rendimiento seco de cosecha';
+  } catch (error) {
+    if (summary.files[0] === file) summaryStatus.textContent = error.message;
+  }
+});
+run.addEventListener('change', resetResult);
+mass.addEventListener('input', resetResult);
 const pilotGeometry = {"type":"Polygon","coordinates":[[[-88.19979511637683,13.770320863123521],[-88.19687088362319,13.770320863123521],[-88.19687086589623,13.773179103246118],[-88.1997951341038,13.773179103246118],[-88.19979511637683,13.770320863123521]]]};
 let polygons = [pilotGeometry.coordinates];
 
@@ -75,7 +144,9 @@ function render() {
     list.append(title, detail);
   }
   const note = document.createElement('small');
-  note.textContent = 'Escenario · Fuente: ' + source;
+  note.textContent = scenario.dssat
+    ? 'Simulación DSSAT · ' + scenario.dssat + ' · Fuente: ' + source
+    : 'Escenario · Fuente: ' + source;
   output.replaceChildren(heading, list, note);
 }
 
@@ -83,7 +154,9 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(form);
   const area = Number(data.get('area'));
-  const yieldPerHa = Number(data.get('yield'));
+  const isDssat = mode.value === 'dssat';
+  const yieldKg = runs.get(run.value);
+  const yieldPerHa = isDssat ? yieldKg / Number(mass.value) : Number(data.get('yield'));
   const price = Number(data.get('price'));
   const production = area * yieldPerHa;
   const income = production * price;
@@ -97,7 +170,9 @@ form.addEventListener('submit', event => {
     return;
   }
   scenario = {crop, season, area, unit, yieldPerHa, price, source, production, income,
-    currency: data.get('currency').toUpperCase()};
+    currency: data.get('currency').toUpperCase(),
+    dssat: isDssat ? summary.files[0].name + ' · corrida ' + run.value
+      + ' · ' + format.format(yieldKg) + ' kg secos/ha' : null};
   render();
 });
 
