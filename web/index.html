@@ -54,8 +54,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 <section class="panel territory">
 <h2>Territorio 2D</h2>
 <canvas id="map" role="img" aria-label="Vista del polígono de la parcela"></canvas>
-<div><label>Polígono de la parcela (GeoJSON)<input id="geometry" type="file" accept=".geojson,.json"></label>
-<small id="mapStatus" role="status">Piloto oficial · 10 ha</small> <button type="button" id="restore">Volver al piloto</button><br><small><a href="https://github.com/CarlosVargasM/DeltaX-MRV/blob/09f3aa3ca7d12996d2068ec3c5dc8de3611f1af2/engine/sql/026_pilot_scope.sql">Fuente del polígono · DeltaX-MRV</a></small></div>
+<div><small>Piloto oficial · 10 ha</small><br><small><a href="https://github.com/CarlosVargasM/DeltaX-MRV/blob/09f3aa3ca7d12996d2068ec3c5dc8de3611f1af2/engine/sql/026_pilot_scope.sql">Fuente del polígono · DeltaX-MRV</a></small></div>
 </section>
 <section class="panel">
 <nav aria-label="Resultados">
@@ -76,7 +75,6 @@ const form = document.querySelector('#inputs');
 const output = document.querySelector('#output');
 const tabs = [...document.querySelectorAll('[data-panel]')];
 const map = document.querySelector('#map');
-const status = document.querySelector('#mapStatus');
 const format = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4});
 let scenario;
 let reference;
@@ -148,7 +146,7 @@ summary.addEventListener('change', async () => {
 run.addEventListener('change', resetResult);
 mass.addEventListener('input', resetResult);
 const pilotGeometry = {"type":"Polygon","coordinates":[[[-88.19979511637683,13.770320863123521],[-88.19687088362319,13.770320863123521],[-88.19687086589623,13.773179103246118],[-88.1997951341038,13.773179103246118],[-88.19979511637683,13.770320863123521]]]};
-let polygons = [pilotGeometry.coordinates];
+const polygons = [pilotGeometry.coordinates];
 
 function renderComparison() {
   pin.disabled = !scenario;
@@ -283,7 +281,6 @@ function draw() {
   const density = window.devicePixelRatio || 1;
   map.width = width * density;
   map.height = height * density;
-  if (!polygons) return;
   const ctx = map.getContext('2d');
   ctx.scale(density, density);
   const points = polygons.flat(2);
@@ -315,41 +312,6 @@ function draw() {
   }
 }
 
-document.querySelector('#geometry').addEventListener('change', async event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    const input = JSON.parse(await file.text());
-    const geometries = input.type === 'FeatureCollection' ? input.features.map(f => f.geometry)
-      : [input.type === 'Feature' ? input.geometry : input];
-    const shapes = geometries.flatMap(geometry => {
-      if (geometry.type === 'Polygon') return [geometry.coordinates];
-      if (geometry.type === 'MultiPolygon') return geometry.coordinates;
-      throw new Error();
-    });
-    if (!shapes.length || !shapes.every(shape => shape.length && shape.every(ring =>
-      ring.length >= 4 && ring.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)
-      && Math.abs(x) <= 180 && Math.abs(y) <= 90)))) throw new Error();
-    polygons = shapes;
-    resetParcelComparison();
-    status.textContent = 'Polígono cargado · ' + file.name;
-  } catch {
-    status.textContent = 'Archivo inválido. Se conserva el polígono mostrado.';
-  }
-  draw();
-});
-function resetParcelComparison() {
-  reference = undefined;
-  resetResult();
-}
-
-document.querySelector('#restore').addEventListener('click', () => {
-  polygons = [pilotGeometry.coordinates];
-  resetParcelComparison();
-  document.querySelector('#geometry').value = '';
-  status.textContent = 'Piloto oficial · 10 ha';
-  draw();
-});
 new ResizeObserver(draw).observe(map);
 </script>
 </html>
