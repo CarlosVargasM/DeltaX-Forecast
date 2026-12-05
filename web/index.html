@@ -16,6 +16,12 @@ dl{display:grid;grid-template-columns:1fr auto;gap:10px}dd{margin:0;text-align:r
 nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 @media(max-width:850px){main{grid-template-columns:1fr 1fr}.territory{grid-column:1/-1;grid-row:1;min-height:290px}}
 @media(max-width:480px){main{grid-template-columns:1fr;gap:8px}body{padding:8px}}
+.comparison{grid-column:1/-1;overflow:auto}
+.comparison table{width:100%;border-collapse:collapse;margin-top:12px}
+.comparison th,.comparison td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #40564a;overflow-wrap:anywhere}
+.comparison th small{display:block;font-weight:400;margin-top:4px}
+.comparison td:last-child{font-variant-numeric:tabular-nums}
+@media(max-width:480px){.comparison th,.comparison td{padding:5px;font-size:12px}}
 </style>
 <main>
 <section class="panel">
@@ -56,6 +62,12 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 </nav>
 <div id="output" aria-live="polite">Ingresa los supuestos para calcular un escenario.</div>
 </section>
+<section class="panel comparison">
+<h2>Comparación de cosechas</h2>
+<button type="button" id="pin" disabled>Guardar como referencia</button>
+<button type="button" id="clearReference" disabled>Quitar referencia</button>
+<div id="comparison" aria-live="polite">Calcula un escenario o carga una simulación para guardar una referencia.</div>
+</section>
 </main>
 <script>
 const form = document.querySelector('#inputs');
@@ -65,6 +77,10 @@ const map = document.querySelector('#map');
 const status = document.querySelector('#mapStatus');
 const format = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4});
 let scenario;
+let reference;
+const comparison = document.querySelector('#comparison');
+const pin = document.querySelector('#pin');
+const clearReference = document.querySelector('#clearReference');
 let runs = new Map();
 const mode = document.querySelector('#mode');
 const summary = document.querySelector('#summary');
@@ -76,6 +92,7 @@ const initialMessage = output.textContent;
 function resetResult() {
   scenario = undefined;
   output.textContent = initialMessage;
+  renderComparison();
 }
 
 function readDssat(text) {
@@ -127,6 +144,73 @@ mass.addEventListener('input', resetResult);
 const pilotGeometry = {"type":"Polygon","coordinates":[[[-88.19979511637683,13.770320863123521],[-88.19687088362319,13.770320863123521],[-88.19687086589623,13.773179103246118],[-88.1997951341038,13.773179103246118],[-88.19979511637683,13.770320863123521]]]};
 let polygons = [pilotGeometry.coordinates];
 
+function renderComparison() {
+  pin.disabled = !scenario;
+  clearReference.disabled = !reference;
+  comparison.replaceChildren();
+  if (!reference || !scenario || reference === scenario) {
+    comparison.textContent = reference
+      ? 'Referencia guardada: ' + reference.crop + ' · ' + reference.season + '. Calcula otra cosecha o escenario para comparar.'
+      : 'Guarda una cosecha o escenario como referencia para compararlo con otro.';
+    return;
+  }
+
+  const table = document.createElement('table');
+  const header = table.createTHead().insertRow();
+  for (const [title, note] of [
+    ['Indicador'], [reference.crop + ' · ' + reference.season, origin(reference)],
+    [scenario.crop + ' · ' + scenario.season, origin(scenario)], ['Variación']
+  ]) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = title;
+    if (note) {
+      const detail = document.createElement('small');
+      detail.textContent = note;
+      cell.append(detail);
+    }
+    header.append(cell);
+  }
+
+  const sameUnit = reference.crop.toLocaleLowerCase('es') === scenario.crop.toLocaleLowerCase('es')
+    && reference.unit.toLocaleLowerCase('es') === scenario.unit.toLocaleLowerCase('es')
+    && reference.mass === scenario.mass;
+  const sameCurrency = reference.currency === scenario.currency;
+  const metrics = [
+    ['Superficie cosechada', 'area', item => format.format(item.area) + ' ha', true],
+    ['Rendimiento por ha', 'yieldPerHa', item => format.format(item.yieldPerHa) + ' ' + item.unit, sameUnit],
+    ['Producción', 'production', item => format.format(item.production) + ' ' + item.unit, sameUnit],
+    ['Precio por unidad', 'price', item => item.currency + ' ' + format.format(item.price), sameUnit && sameCurrency],
+    ['Ingreso bruto', 'income', item => item.currency + ' ' + format.format(item.income), sameCurrency]
+  ];
+  const signed = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4, signDisplay: 'exceptZero'});
+  const body = table.createTBody();
+  for (const [label, key, display, comparable] of metrics) {
+    const row = body.insertRow();
+    const title = document.createElement('th');
+    title.scope = 'row';
+    title.textContent = label;
+    row.append(title);
+    row.insertCell().textContent = display(reference);
+    row.insertCell().textContent = display(scenario);
+    row.insertCell().textContent = comparable ? signed.format(scenario[key] - reference[key]) : 'No comparable';
+  }
+  comparison.append(table);
+}
+
+function origin(item) {
+  return (item.dssat ? 'Simulación DSSAT · ' + item.dssat : 'Escenario manual') + ' · Fuente: ' + item.source;
+}
+
+pin.addEventListener('click', () => {
+  reference = scenario;
+  renderComparison();
+});
+clearReference.addEventListener('click', () => {
+  reference = undefined;
+  renderComparison();
+});
+
 function render() {
   if (!scenario) return;
   const {crop, season, area, unit, yieldPerHa, price, currency, source, production, income} = scenario;
@@ -148,6 +232,7 @@ function render() {
     ? 'Simulación DSSAT · ' + scenario.dssat + ' · Fuente: ' + source
     : 'Escenario · Fuente: ' + source;
   output.replaceChildren(heading, list, note);
+  renderComparison();
 }
 
 form.addEventListener('submit', event => {
@@ -165,11 +250,12 @@ form.addEventListener('submit', event => {
   const unit = data.get('unit').trim();
   const source = data.get('source').trim();
   if (![crop, season, unit, source].every(Boolean) || !Number.isFinite(income)) {
-    scenario = undefined;
+    resetResult();
     output.textContent = 'Revisa los supuestos del escenario.';
     return;
   }
   scenario = {crop, season, area, unit, yieldPerHa, price, source, production, income,
+    mass: isDssat ? Number(mass.value) : undefined,
     currency: data.get('currency').toUpperCase(),
     dssat: isDssat ? summary.files[0].name + ' · corrida ' + run.value
       + ' · ' + format.format(yieldKg) + ' kg secos/ha' : null};
@@ -234,14 +320,21 @@ document.querySelector('#geometry').addEventListener('change', async event => {
       ring.length >= 4 && ring.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)
       && Math.abs(x) <= 180 && Math.abs(y) <= 90)))) throw new Error();
     polygons = shapes;
+    resetParcelComparison();
     status.textContent = 'Polígono cargado · ' + file.name;
   } catch {
     status.textContent = 'Archivo inválido. Se conserva el polígono mostrado.';
   }
   draw();
 });
+function resetParcelComparison() {
+  reference = undefined;
+  resetResult();
+}
+
 document.querySelector('#restore').addEventListener('click', () => {
   polygons = [pilotGeometry.coordinates];
+  resetParcelComparison();
   document.querySelector('#geometry').value = '';
   status.textContent = 'Piloto oficial · 10 ha';
   draw();
