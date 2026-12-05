@@ -34,19 +34,21 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 <label>Unidad comercial<input name="unit" required placeholder="Ej. quintal de 100 lb"></label>
 <label>Origen del rendimiento<select id="mode">
 <option value="manual">Supuesto manual</option>
+<option value="observed">Cosecha observada</option>
 <option value="dssat">Simulación DSSAT</option>
 </select></label>
 <div id="dssat" hidden>
 <label>Archivo Summary.OUT<input id="summary" type="file" accept=".out,.OUT,.txt" disabled required></label>
 <label>Corrida DSSAT<select id="run" disabled required></select></label>
 <small id="summaryStatus" role="status"></small>
-<label>kg secos por unidad comercial<input id="mass" type="number" disabled required min="0.0001" step="any"></label>
 </div>
+<label>kg secos por unidad comercial <small>(obligatorio para DSSAT)</small><input id="mass" type="number" min="0.0001" step="any"></label>
+<label id="observedProduction" hidden>Producción registrada<input name="observed" type="number" disabled required min="0" step="any"></label>
 <label id="manualYield">Rendimiento por hectárea<input name="yield" type="number" required min="0" step="any"></label>
 <label>Precio por unidad comercial<input name="price" type="number" required min="0" step="any"></label>
 <label>Moneda<input name="currency" required maxlength="3" pattern="[A-Za-z]{3}" placeholder="USD"></label>
-<label>Fuente de los supuestos<input name="source" required></label>
-<p><button type="submit">Calcular escenario</button></p>
+<label>Fuente de los datos<input name="source" required></label>
+<p><button type="submit">Calcular</button></p>
 </form>
 </section>
 <section class="panel territory">
@@ -66,7 +68,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
 <h2>Comparación de cosechas</h2>
 <button type="button" id="pin" disabled>Guardar como referencia</button>
 <button type="button" id="clearReference" disabled>Quitar referencia</button>
-<div id="comparison" aria-live="polite">Calcula un escenario o carga una simulación para guardar una referencia.</div>
+<div id="comparison" aria-live="polite">Calcula una cosecha para guardar una referencia.</div>
 </section>
 </main>
 <script>
@@ -115,9 +117,13 @@ function readDssat(text) {
 mode.addEventListener('change', () => {
   const isDssat = mode.value === 'dssat';
   document.querySelector('#dssat').hidden = !isDssat;
-  document.querySelector('#manualYield').hidden = isDssat;
-  form.elements.yield.disabled = isDssat;
-  for (const input of [summary, run, mass]) input.disabled = !isDssat;
+  const isObserved = mode.value === 'observed';
+  document.querySelector('#manualYield').hidden = mode.value !== 'manual';
+  form.elements.yield.disabled = mode.value !== 'manual';
+  document.querySelector('#observedProduction').hidden = !isObserved;
+  form.elements.observed.disabled = !isObserved;
+  for (const input of [summary, run]) input.disabled = !isDssat;
+  mass.required = isDssat;
   resetResult();
 });
 
@@ -181,7 +187,7 @@ function renderComparison() {
     ['Rendimiento por ha', 'yieldPerHa', item => format.format(item.yieldPerHa) + ' ' + item.unit, sameUnit],
     ['Producción', 'production', item => format.format(item.production) + ' ' + item.unit, sameUnit],
     ['Precio por unidad', 'price', item => item.currency + ' ' + format.format(item.price), sameUnit && sameCurrency],
-    ['Ingreso bruto', 'income', item => item.currency + ' ' + format.format(item.income), sameCurrency]
+    ['Ingreso bruto estimado', 'income', item => item.currency + ' ' + format.format(item.income), sameCurrency]
   ];
   const signed = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4, signDisplay: 'exceptZero'});
   const body = table.createTBody();
@@ -199,7 +205,9 @@ function renderComparison() {
 }
 
 function origin(item) {
-  return (item.dssat ? 'Simulación DSSAT · ' + item.dssat : 'Escenario manual') + ' · Fuente: ' + item.source;
+  const label = item.dssat ? 'Simulación DSSAT · ' + item.dssat
+    : item.observed ? 'Producción observada' : 'Escenario manual';
+  return label + ' · Fuente: ' + item.source;
 }
 
 pin.addEventListener('click', () => {
@@ -228,9 +236,9 @@ function render() {
     list.append(title, detail);
   }
   const note = document.createElement('small');
-  note.textContent = scenario.dssat
-    ? 'Simulación DSSAT · ' + scenario.dssat + ' · Fuente: ' + source
-    : 'Escenario · Fuente: ' + source;
+  note.textContent = origin(scenario) +
+    (scenario.observed && tabs[1].getAttribute('aria-pressed') === 'true'
+      ? ' · Ingreso estimado al precio ingresado' : '');
   output.replaceChildren(heading, list, note);
   renderComparison();
 }
@@ -241,9 +249,12 @@ form.addEventListener('submit', event => {
   const area = Number(data.get('area'));
   const isDssat = mode.value === 'dssat';
   const yieldKg = runs.get(run.value);
-  const yieldPerHa = isDssat ? yieldKg / Number(mass.value) : Number(data.get('yield'));
+  const observed = mode.value === 'observed';
+  const observedProduction = Number(data.get('observed'));
+  const yieldPerHa = isDssat ? yieldKg / Number(mass.value)
+    : observed ? observedProduction / area : Number(data.get('yield'));
   const price = Number(data.get('price'));
-  const production = area * yieldPerHa;
+  const production = observed ? observedProduction : area * yieldPerHa;
   const income = production * price;
   const crop = data.get('crop').trim();
   const season = data.get('season').trim();
@@ -254,8 +265,8 @@ form.addEventListener('submit', event => {
     output.textContent = 'Revisa los supuestos del escenario.';
     return;
   }
-  scenario = {crop, season, area, unit, yieldPerHa, price, source, production, income,
-    mass: isDssat ? Number(mass.value) : undefined,
+  scenario = {crop, season, area, unit, yieldPerHa, price, source, production, income, observed,
+    mass: mass.value ? Number(mass.value) : undefined,
     currency: data.get('currency').toUpperCase(),
     dssat: isDssat ? summary.files[0].name + ' · corrida ' + run.value
       + ' · ' + format.format(yieldKg) + ' kg secos/ha' : null};
