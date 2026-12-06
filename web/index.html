@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeltaX Forecast</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui;background:#202725;color:#e8eeeb}
+*{box-sizing:border-box}[hidden]{display:none!important}a{color:#b6d9c1}body{margin:0;padding:16px}main{display:grid;grid-template-columns:minmax(220px,270px) 1fr minmax(225px,286px);gap:16px;max-width:1500px;margin:auto}
+.panel{background:#13251e;border:1px solid #40564a;border-radius:9px;padding:14px}
+h1{font-size:18px;margin:0 0 5px}h2{font-size:14px;margin:0 0 12px}p{line-height:1.5}small,label,dt{color:#b6c8be}
+label{display:block;margin-top:10px}input,button,select{font:inherit;background:#263b32;border:1px solid #476453;border-radius:5px;padding:8px;color:inherit}input,select{width:100%;margin-top:4px}
+button{cursor:pointer}button[aria-pressed=true]{background:#397956;border-color:#70aa86}:focus-visible{outline:2px solid #e5bb58;outline-offset:2px}
+.territory{min-height:420px;display:grid;grid-template-rows:auto 1fr auto;gap:12px}
+canvas{width:100%;height:clamp(210px,55vh,600px);border-radius:5px;background-color:#202725;background-image:linear-gradient(#40564a55 1px,transparent 1px),linear-gradient(90deg,#40564a55 1px,transparent 1px);background-size:32px 32px}
+dl{display:grid;grid-template-columns:1fr auto;gap:10px}dd{margin:0;text-align:right;font-weight:650}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}
+@media(max-width:850px){main{grid-template-columns:1fr 1fr}.territory{grid-column:1/-1;grid-row:1;min-height:290px}}
+@media(max-width:480px){main{grid-template-columns:1fr;gap:8px}body{padding:8px}}
+.comparison{grid-column:1/-1;overflow:auto}
+.comparison table{width:100%;border-collapse:collapse;margin-top:12px}
+.comparison th,.comparison td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #40564a;overflow-wrap:anywhere}
+.comparison th small{display:block;font-weight:400;margin-top:4px}
+.comparison td:last-child{font-variant-numeric:tabular-nums}
+@media(max-width:480px){.comparison th,.comparison td{padding:5px;font-size:12px}}
+</style>
+<main>
+<section class="panel">
+<h1>DeltaX Forecast</h1>
+<small>San Carlos Dos · piloto de 10 ha</small>
+<form id="inputs">
+<label>Cultivo<input name="crop" required></label>
+<label>Cosecha<input name="season" required></label>
+<label>Superficie cosechada (ha)<input name="area" type="number" required min="0.0001" step="any"></label>
+<label>Unidad comercial<input name="unit" required placeholder="Ej. quintal de 100 lb"></label>
+<label>Origen del rendimiento<select id="mode">
+<option value="manual">Supuesto manual</option>
+<option value="observed">Cosecha observada</option>
+<option value="dssat">Simulación DSSAT</option>
+</select></label>
+<div id="dssat" hidden>
+<label>Archivo Summary.OUT<input id="summary" type="file" accept=".out,.OUT,.txt" disabled required></label>
+<label>Corrida DSSAT<select id="run" disabled required></select></label>
+<small id="summaryStatus" role="status"></small>
+</div>
+<label>kg secos por unidad comercial <small>(obligatorio para DSSAT)</small><input id="mass" type="number" min="0.0001" step="any"></label>
+<label id="observedProduction" hidden>Producción registrada<input name="observed" type="number" disabled required min="0" step="any"></label>
+<label id="manualYield">Rendimiento por hectárea<input name="yield" type="number" required min="0" step="any"></label>
+<label>Precio por unidad comercial<input name="price" type="number" required min="0" step="any"></label>
+<label>Moneda<input name="currency" required maxlength="3" pattern="[A-Za-z]{3}" placeholder="USD"></label>
+<label>Fuente de los datos<input name="source" required></label>
+<p><button type="submit">Calcular</button></p>
+</form>
+</section>
+<section class="panel territory">
+<h2>Territorio 2D</h2>
+<canvas id="map" role="img" aria-label="Vista del polígono de la parcela"></canvas>
+<div><small>Piloto oficial · 10 ha</small><br><small><a href="https://github.com/CarlosVargasM/DeltaX-MRV/blob/09f3aa3ca7d12996d2068ec3c5dc8de3611f1af2/engine/sql/026_pilot_scope.sql">Fuente del polígono · DeltaX-MRV</a></small></div>
+</section>
+<section class="panel">
+<nav aria-label="Resultados">
+<button type="button" data-panel="production" aria-pressed="true">Producción</button>
+<button type="button" data-panel="income" aria-pressed="false">Ingresos</button>
+</nav>
+<div id="output" aria-live="polite">Ingresa los supuestos para calcular un escenario.</div>
+</section>
+<section class="panel comparison">
+<h2>Comparación de cosechas</h2>
+<button type="button" id="pin" disabled>Guardar como referencia</button>
+<button type="button" id="clearReference" disabled>Quitar referencia</button>
+<div id="comparison" aria-live="polite">Calcula una cosecha para guardar una referencia.</div>
+</section>
+</main>
+<script>
+const form = document.querySelector('#inputs');
+const output = document.querySelector('#output');
+const tabs = [...document.querySelectorAll('[data-panel]')];
+const map = document.querySelector('#map');
+const format = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4});
+let scenario;
+let reference;
+const comparison = document.querySelector('#comparison');
+const pin = document.querySelector('#pin');
+const clearReference = document.querySelector('#clearReference');
+let runs = new Map();
+const mode = document.querySelector('#mode');
+const summary = document.querySelector('#summary');
+const run = document.querySelector('#run');
+const mass = document.querySelector('#mass');
+const summaryStatus = document.querySelector('#summaryStatus');
+const initialMessage = output.textContent;
+
+function resetResult() {
+  scenario = undefined;
+  output.textContent = initialMessage;
+  renderComparison();
+}
+
+function readDssat(text) {
+  let columns;
+  const rows = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('@') && /\bRUNNO\b/.test(line) && /\bHWAM\b/.test(line)) {
+      columns = {runEnd: line.indexOf('RUNNO') + 5, yieldEnd: line.indexOf('HWAM') + 4};
+    } else if (columns && /^\s*\d+\s/.test(line)) {
+      const id = line.slice(0, columns.runEnd).trim();
+      const raw = line.slice(columns.yieldEnd - 8, columns.yieldEnd).trim();
+      const yieldKg = Number(raw);
+      if (!/^\d+$/.test(id) || rows.has(id)) throw new Error('Corrida inválida o duplicada.');
+      rows.set(id, raw && Number.isFinite(yieldKg) && yieldKg >= 0 ? yieldKg : null);
+    }
+  }
+  return new Map([...rows].filter(([, value]) => value !== null));
+}
+
+mode.addEventListener('change', () => {
+  const isDssat = mode.value === 'dssat';
+  document.querySelector('#dssat').hidden = !isDssat;
+  const isObserved = mode.value === 'observed';
+  document.querySelector('#manualYield').hidden = mode.value !== 'manual';
+  form.elements.yield.disabled = mode.value !== 'manual';
+  document.querySelector('#observedProduction').hidden = !isObserved;
+  form.elements.observed.disabled = !isObserved;
+  for (const input of [summary, run]) input.disabled = !isDssat;
+  mass.required = isDssat;
+  resetResult();
+});
+
+summary.addEventListener('change', async () => {
+  resetResult();
+  const file = summary.files[0];
+  runs = new Map();
+  run.replaceChildren();
+  summaryStatus.textContent = '';
+  if (!file) return;
+  try {
+    const parsed = readDssat(await file.text());
+    if (summary.files[0] !== file) return;
+    if (!parsed.size) throw new Error('El archivo no contiene corridas con rendimiento seco válido.');
+    runs = parsed;
+    for (const [id, yieldKg] of runs) run.add(new Option(id + ' · ' + format.format(yieldKg) + ' kg/ha', id));
+    summaryStatus.textContent = 'HWAM · rendimiento seco de cosecha';
+  } catch (error) {
+    if (summary.files[0] === file) summaryStatus.textContent = error.message;
+  }
+});
+run.addEventListener('change', resetResult);
+mass.addEventListener('input', resetResult);
+const pilotGeometry = {"type":"Polygon","coordinates":[[[-88.19979511637683,13.770320863123521],[-88.19687088362319,13.770320863123521],[-88.19687086589623,13.773179103246118],[-88.1997951341038,13.773179103246118],[-88.19979511637683,13.770320863123521]]]};
+const polygons = [pilotGeometry.coordinates];
+
+function renderComparison() {
+  pin.disabled = !scenario;
+  clearReference.disabled = !reference;
+  comparison.replaceChildren();
+  if (!reference || !scenario || reference === scenario) {
+    comparison.textContent = reference
+      ? 'Referencia guardada: ' + reference.crop + ' · ' + reference.season + '. Calcula otra cosecha o escenario para comparar.'
+      : 'Guarda una cosecha o escenario como referencia para compararlo con otro.';
+    return;
+  }
+
+  const table = document.createElement('table');
+  const header = table.createTHead().insertRow();
+  for (const [title, note] of [
+    ['Indicador'], [reference.crop + ' · ' + reference.season, origin(reference)],
+    [scenario.crop + ' · ' + scenario.season, origin(scenario)], ['Variación']
+  ]) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = title;
+    if (note) {
+      const detail = document.createElement('small');
+      detail.textContent = note;
+      cell.append(detail);
+    }
+    header.append(cell);
+  }
+
+  const sameUnit = reference.crop.toLocaleLowerCase('es') === scenario.crop.toLocaleLowerCase('es')
+    && reference.unit.toLocaleLowerCase('es') === scenario.unit.toLocaleLowerCase('es')
+    && reference.mass === scenario.mass;
+  const sameCurrency = reference.currency === scenario.currency;
+  const metrics = [
+    ['Superficie cosechada', 'area', item => format.format(item.area) + ' ha', true],
+    ['Rendimiento por ha', 'yieldPerHa', item => format.format(item.yieldPerHa) + ' ' + item.unit, sameUnit],
+    ['Producción', 'production', item => format.format(item.production) + ' ' + item.unit, sameUnit],
+    ['Precio por unidad', 'price', item => item.currency + ' ' + format.format(item.price), sameUnit && sameCurrency],
+    ['Ingreso bruto estimado', 'income', item => item.currency + ' ' + format.format(item.income), sameCurrency]
+  ];
+  const signed = new Intl.NumberFormat('es-CL', {maximumFractionDigits: 4, signDisplay: 'exceptZero'});
+  const body = table.createTBody();
+  for (const [label, key, display, comparable] of metrics) {
+    const row = body.insertRow();
+    const title = document.createElement('th');
+    title.scope = 'row';
+    title.textContent = label;
+    row.append(title);
+    row.insertCell().textContent = display(reference);
+    row.insertCell().textContent = display(scenario);
+    row.insertCell().textContent = comparable ? signed.format(scenario[key] - reference[key]) : 'No comparable';
+  }
+  comparison.append(table);
+}
+
+function origin(item) {
+  const label = item.dssat ? 'Simulación DSSAT · ' + item.dssat
+    : item.observed ? 'Producción observada' : 'Escenario manual';
+  return label + ' · Fuente: ' + item.source;
+}
+
+pin.addEventListener('click', () => {
+  reference = scenario;
+  renderComparison();
+});
+clearReference.addEventListener('click', () => {
+  reference = undefined;
+  renderComparison();
+});
+
+function render() {
+  if (!scenario) return;
+  const {crop, season, area, unit, yieldPerHa, price, currency, source, production, income} = scenario;
+  const fields = tabs[0].getAttribute('aria-pressed') === 'true'
+    ? [['Superficie', format.format(area) + ' ha'], ['Rendimiento', format.format(yieldPerHa) + ' / ha'], ['Producción', format.format(production)], ['Unidad comercial', unit]]
+    : [['Precio por unidad', currency + ' ' + format.format(price)], ['Ingreso bruto', currency + ' ' + format.format(income)]];
+  const heading = document.createElement('h2');
+  heading.textContent = crop + ' · ' + season;
+  const list = document.createElement('dl');
+  for (const [label, value] of fields) {
+    const title = document.createElement('dt');
+    const detail = document.createElement('dd');
+    title.textContent = label;
+    detail.textContent = value;
+    list.append(title, detail);
+  }
+  const note = document.createElement('small');
+  note.textContent = origin(scenario) +
+    (scenario.observed && tabs[1].getAttribute('aria-pressed') === 'true'
+      ? ' · Ingreso estimado al precio ingresado' : '');
+  output.replaceChildren(heading, list, note);
+  renderComparison();
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const area = Number(data.get('area'));
+  const isDssat = mode.value === 'dssat';
+  const yieldKg = runs.get(run.value);
+  const observed = mode.value === 'observed';
+  const observedProduction = Number(data.get('observed'));
+  const yieldPerHa = isDssat ? yieldKg / Number(mass.value)
+    : observed ? observedProduction / area : Number(data.get('yield'));
+  const price = Number(data.get('price'));
+  const production = observed ? observedProduction : area * yieldPerHa;
+  const income = production * price;
+  const crop = data.get('crop').trim();
+  const season = data.get('season').trim();
+  const unit = data.get('unit').trim();
+  const source = data.get('source').trim();
+  if (![crop, season, unit, source].every(Boolean) || !Number.isFinite(income)) {
+    resetResult();
+    output.textContent = 'Revisa los supuestos del escenario.';
+    return;
+  }
+  scenario = {crop, season, area, unit, yieldPerHa, price, source, production, income, observed,
+    mass: mass.value ? Number(mass.value) : undefined,
+    currency: data.get('currency').toUpperCase(),
+    dssat: isDssat ? summary.files[0].name + ' · corrida ' + run.value
+      + ' · ' + format.format(yieldKg) + ' kg secos/ha' : null};
+  render();
+});
+
+for (const tab of tabs) tab.addEventListener('click', () => {
+  for (const item of tabs) item.setAttribute('aria-pressed', String(item === tab));
+  render();
+});
+
+function draw() {
+  const {width, height} = map.getBoundingClientRect();
+  const density = window.devicePixelRatio || 1;
+  map.width = width * density;
+  map.height = height * density;
+  const ctx = map.getContext('2d');
+  ctx.scale(density, density);
+  const points = polygons.flat(2);
+  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+  for (const [x, y] of points) {
+    west = Math.min(west, x); east = Math.max(east, x);
+    south = Math.min(south, y); north = Math.max(north, y);
+  }
+  const longitudeScale = Math.cos((north + south) * Math.PI / 360);
+  const dx = Math.max((east - west) * longitudeScale, 1e-9);
+  const dy = Math.max(north - south, 1e-9);
+  const scale = Math.min((width - 30) / dx, (height - 30) / dy);
+  for (const polygon of polygons) {
+    ctx.beginPath();
+    for (const ring of polygon) {
+      ring.forEach(([x, y], index) => {
+        const px = width / 2 + (x - (east + west) / 2) * longitudeScale * scale;
+        const py = height / 2 - (y - (north + south) / 2) * scale;
+        if (index === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+    }
+    ctx.fillStyle = '#39795699';
+    ctx.strokeStyle = '#70aa86';
+    ctx.lineWidth = 2;
+    ctx.fill('evenodd');
+    ctx.stroke();
+  }
+}
+
+new ResizeObserver(draw).observe(map);
+</script>
+</html>
