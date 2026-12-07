@@ -6,6 +6,7 @@
 <title>DeltaX | Escenarios de cosecha</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.mjs"></script>
+<script type="module" src="production-bands-ui.mjs"></script>
 </head>
 <body data-project="Forecast" data-columns="territorio,cultivo,escenario,hectareas,quintales_ha,precio_quintal">
 <main>
@@ -23,6 +24,38 @@
 <output aria-live="polite">Selecciona un archivo para comenzar.</output>
 <div class="scroll"><table hidden><thead></thead><tbody></tbody></table></div>
 <p><button id="download" disabled>Exportar resultados CSV</button></p>
+</section>
+<section aria-labelledby="bands-title">
+<h2 id="bands-title">Bandas de producción agrícola</h2>
+<p>Calcula escenarios para el país seleccionado, cualquier cultivo y período. La capacidad geométrica supone que toda la superficie indicada es plantable; no equivale al inventario real.</p>
+<form id="bands-form">
+<div class="controls">
+<label>Territorio o parcela<input id="bands-territory" required></label>
+<label>Cultivo y variedad<input id="bands-crop" required></label>
+<label>Cosecha o período<input id="bands-period" placeholder="2026/2027" required></label>
+<label>Superficie cultivable (ha)<input id="bands-area" type="number" min="0" step="any" required></label>
+<label>Base del rendimiento<select id="bands-mode"><option value="plant">Por planta</option><option value="hectare">Por hectárea</option></select></label>
+<label>Plantas productivas declaradas<input id="bands-plants" type="number" min="0" step="1"></label>
+<label>Distancia entre hileras (m)<input id="bands-rowSpacing" type="number" min="0" step="any"></label>
+<label>Distancia entre plantas (m)<input id="bands-plantSpacing" type="number" min="0" step="any"></label>
+</div>
+<p>Rendimientos en <strong id="bands-rate-unit"></strong>. Usar el mismo producto, estado comercial y período en los tres escenarios.</p>
+<div class="controls">
+<label>Mínimo<input id="bands-low" type="number" min="0" step="any" required></label>
+<label>Promedio<input id="bands-mid" type="number" min="0" step="any" required></label>
+<label>Máximo<input id="bands-high" type="number" min="0" step="any" required></label>
+<label>Fuente de rendimientos<input id="bands-source" required placeholder="Estudio, serie o modelo validado"></label>
+<label>Producción observada (kg, opcional)<input id="bands-actual" type="number" min="0" step="any"></label>
+<label>Fuente de producción observada<input id="bands-actualSource"></label>
+<label>Precio de referencia por kg (opcional)<input id="bands-price" type="number" min="0" step="any"></label>
+<label>Moneda<select id="bands-currency"><option value="">Seleccionar</option><option>USD</option><option>DOP</option><option>PEN</option></select></label>
+<button type="submit">Calcular bandas</button>
+</div>
+</form>
+<p><output id="bands-status" aria-live="polite"></output></p>
+<div id="bands-chart" aria-label="Comparación de producción por escenario"></div>
+<div class="scroll"><table><thead><tr><th>Escenario</th><th>Producción (kg)</th><th>Valor bruto estimado</th></tr></thead><tbody id="bands-rows"></tbody></table></div>
+<button id="bands-export" type="button" disabled>Exportar bandas CSV</button>
 </section>
 </main>
 </body>
