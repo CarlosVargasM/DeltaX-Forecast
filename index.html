@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeltaX | Escenarios de cosecha</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body data-project="Forecast" data-columns="territorio,cultivo,escenario,hectareas,quintales_ha,precio_quintal">
+<main>
+<header><img class="torogoz" src="torogoz.png" alt="Torogoz DeltaX"><div class="brand">Delta<span>X</span></div><h1>Escenarios de cosecha</h1></header>
+<form>
+<p>Mantén una definición de quintal consistente y usa moneda local. Cada escenario es una proyección.</p>
+<div class="controls">
+<label>País<select id="country"><option>El Salvador</option><option>República Dominicana</option><option>Perú</option></select></label>
+<label>Archivo de campo<input type="file" id="file" accept=".csv,text/csv" required></label>
+<button>Analizar</button>
+</div>
+<p>CSV UTF-8 separado por comas, con punto decimal. Encabezados <code>territorio,cultivo,escenario,hectareas,quintales_ha,precio_quintal</code>.</p>
+</form>
+<section aria-label="Resultados">
+<output aria-live="polite">Selecciona un archivo para comenzar.</output>
+<div class="scroll"><table hidden><thead></thead><tbody></tbody></table></div>
+<p><button id="download" disabled>Exportar resultados CSV</button></p>
+</section>
+</main>
+</body>
+</html>
