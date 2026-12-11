@@ -21,6 +21,28 @@ function stats(a){const v=a.filter(F);return v.length?{count:v.length,mean:aggre
 function chartOption(){return {animation:false,backgroundColor:'transparent',textStyle:{fontFamily:'Consolas,monospace',color:'#b9c7d3',fontSize:10},tooltip:{trigger:'axis',axisPointer:{type:'cross'},backgroundColor:'#17222e',borderColor:'#526477',textStyle:{color:'#e5edf5'}},legend:{top:1,type:'scroll',textStyle:{color:'#c3cfd8',fontSize:10}},grid:{left:44,right:18,top:27,bottom:40},xAxis:{type:'category',axisLabel:{color:'#a4b5c5',hideOverlap:true},axisLine:{lineStyle:{color:'#536474'}}},yAxis:{type:'value',scale:true,axisLabel:{color:'#a4b5c5'},splitLine:{lineStyle:{color:'#293745'}}},dataZoom:[{type:'inside'},{type:'slider',height:10,bottom:6,textStyle:{color:'#a4b5c5'}}]}}
 function init(){if(window.echarts){for(let id of ['mainchart','comparechart','heatchart'])charts[id]=echarts.init($(id),null,{renderer:'canvas'});new ResizeObserver(()=>Object.values(charts).forEach(c=>c.resize())).observe(document.querySelector('.grid'))}else for(let id of ['mainchart','comparechart','heatchart'])$(id).textContent='Biblioteca gráfica no disponible; revisa los datos de la tabla.';
  if(window.L){map=L.map('map').fitBounds(ids.map(c=>[S[c].lat,S[c].lon]),{padding:[16,16]});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:18}).addTo(map);for(let c of ids){let s=S[c];markers[c]=L.circleMarker([s.lat,s.lon],{color:s.color,fillColor:s.color,fillOpacity:.8,radius:7}).addTo(map).bindTooltip(s.site).on('click',()=>{$('country').value=c;render()})}new ResizeObserver(()=>map.invalidateSize()).observe($('map'))}else $('map').textContent=ids.map(c=>S[c].site+': '+S[c].lat+', '+S[c].lon).join(' | ')}
+
+function attention(c,k,r){
+ let v=r[k];if(!F(v))return null;
+ if(CLIMATE){let month=Number(r.date.slice(5,7)),ref=reference(c,k,month);if(!F(ref))return null;let diff=v-ref;
+ if(k==='rain'&&ref>=10&&(v<=ref*.5||v>=ref*1.5))return {level:'watch',msg:'Precipitación '+(v<ref?'inferior':'superior')+' en '+format(Math.abs(100*diff/ref))+' % a referencia mensual'};
+ if((k==='tmax'||k==='tmin')&&Math.abs(diff)>=2)return {level:'watch',msg:'Anomalía térmica '+format(diff)+' °C'};
+ return null;}
+ if(k==='rain'&&v>=20)return {level:'warning',msg:'Lluvia diaria ≥20 mm'};
+ if(k==='tmax'&&v>=35)return {level:'warning',msg:'Máxima ≥35 °C'};
+ if(k==='wind'&&v>=50)return {level:'warning',msg:'Ráfaga ≥50 km/h'};
+ if(k==='balance'&&v<=-5)return {level:'watch',msg:'Déficit lluvia−ET₀ ≥5 mm (no balance del suelo)'};
+ return null;
+}
+function attentionPanel(cs,k,mode){
+ const entries=[];for(const c of cs)for(const r of windowRows(c)){let s=attention(c,k,r);if(s)entries.push({c,r,...s})}
+ entries.sort((a,b)=>Number(b.level==='warning')-Number(a.level==='warning')||b.r.date.localeCompare(a.r.date));
+ $('dxAlert').textContent=entries.length?entries.length+' señales de revisión · '+S[entries[0].c].site+' · '+entries[0].r.date+' · '+entries[0].msg:'Sin señales destacadas según umbrales exploratorios para la variable seleccionada.';
+ const box=$('signals');if(entries.length){const block=document.createElement('div');for(const a of entries.slice(0,8)){const d=document.createElement('div');d.className='dx-signal dx-'+a.level;d.textContent=S[a.c].site+' · '+a.r.date+' · '+a.msg;block.append(d)}box.prepend(block)}
+ if(['line','bar','area'].includes(mode)&&charts.mainchart){const option=charts.mainchart.getOption();charts.mainchart.setOption({series:option.series.map(s=>{let c=cs.find(c=>S[c].name===s.name);return c?{markPoint:{symbol:'diamond',symbolSize:13,label:{show:false},itemStyle:{color:'#ff826e'},data:entries.filter(a=>a.c===c).map(a=>({name:a.msg,coord:[a.r.date,a.r[k]],value:a.r[k]}))}}:{}})});}
+ window.dxSync?.();
+}
+
 function render(){let k=$('metric').value,mode=$('mode').value,cs=scope(),unit=M[k][1],dates=[...new Set(cs.flatMap(c=>windowRows(c).map(r=>r.date)))].sort(),series=[];
  $('unit').textContent=M[k][0]+' · '+unit;
  $('tiles').innerHTML=ids.map(c=>{let a=windowRows(c),v=aggregate(a.map(r=>r[k]),M[k][2]);return '<button class="tile '+($('country').value===c?'active':'')+'" style="--c:'+S[c].color+'" data-c="'+c+'">'+S[c].name+' · '+S[c].site+'<strong>'+format(v)+' '+unit+'</strong><small>'+ (a.length?(M[k][2]==='sum'?'Acumulado':'Promedio')+' · '+a.length+' '+(CLIMATE?'meses':'días'):'Sin datos')+'</small></button>'}).join('');
@@ -39,6 +61,7 @@ function render(){let k=$('metric').value,mode=$('mode').value,cs=scope(),unit=M
  if(charts.heatchart){let hx=CLIMATE?Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')):dates,vals=[];cs.forEach((c,yi)=>hx.forEach((d,xi)=>{let a=windowRows(c).filter(r=>CLIMATE?r.date.slice(5,7)===d:r.date===d).map(r=>r[k]).filter(F),v=aggregate(a,'mean');if(F(v))vals.push([xi,yi,v])}));let nums=vals.map(a=>a[2]),lo=nums.length?Math.min(...nums):0,hi=nums.length?Math.max(...nums):1;charts.heatchart.setOption({animation:false,textStyle:{color:'#c3cfd8',fontSize:9},tooltip:{formatter:p=>S[cs[p.data[1]]].name+' · '+hx[p.data[0]]+': '+format(p.data[2])+' '+unit},grid:{left:80,right:12,top:10,bottom:39},xAxis:{type:'category',data:hx,axisLabel:{color:'#b9c7d3',fontSize:9,hideOverlap:true}},yAxis:{type:'category',data:cs.map(c=>S[c].name),axisLabel:{color:'#b9c7d3',fontSize:9}},visualMap:{min:lo,max:hi===lo?lo+1:hi,calculable:false,orient:'horizontal',left:'center',bottom:0,itemWidth:8,itemHeight:60,textStyle:{color:'#b9c7d3',fontSize:9},inRange:{color:['#204263','#3eabb1','#f3cc61','#ec714b']}},series:[{type:'heatmap',data:vals,label:{show:hx.length<=14,fontSize:9,color:'#101820',formatter:p=>format(p.data[2])}}]},true)}
  $('signals').innerHTML=cs.map(c=>{let rows=windowRows(c),a=stats(rows.map(r=>r[k]));let more=CLIMATE?'Desv. estándar: '+format(a.sd)+' · Meses válidos: '+a.count+'/'+rows.length:('Días calor ≥35 °C: '+rows.filter(r=>F(r.tmax)&&r.tmax>=35).length+' · Lluvia ≥20 mm: '+rows.filter(r=>F(r.rain)&&r.rain>=20).length+' · Ráfaga ≥50 km/h: '+rows.filter(r=>F(r.wind)&&r.wind>=50).length);return '<div class="sig"><b>'+S[c].name+' · '+S[c].site+'</b><strong>'+format(M[k][2]==='sum'?a.sum:a.mean)+' '+unit+'</strong><small>Min '+format(a.min)+' · Máx '+format(a.max)+' · '+more+'</small><small>'+ (a.count?'Cobertura '+a.count+'/'+rows.length:'Sin datos disponibles')+'</small></div>'}).join('');
  if(map)for(let c of ids){let a=windowRows(c),v=aggregate(a.map(r=>r[k]),M[k][2]);markers[c].setTooltipContent(S[c].site+' · '+format(v)+' '+unit);markers[c].setStyle({fillOpacity:cs.includes(c)?.85:.2})}
+ attentionPanel(cs,k,mode);
  $('source').textContent=ids.map(c=>S[c].name+': '+(state[c]||'Sin datos')).join(' | ');
 }
 async function refresh(){if(running)return;running=true;$('refresh').disabled=true;$('status').textContent='';let n=0;await Promise.all(ids.map(async c=>{try{await query(c);n++}catch(e){state[c]=(state[c]||'Sin datos')+' · '+e.message}render()}));$('status').textContent=n===4?'':'Datos no actualizados; revisar fuentes.';$('refresh').disabled=false;running=false}
