@@ -41,7 +41,7 @@ function render(){let k=$('metric').value,mode=$('mode').value,cs=scope(),unit=M
  if(map)for(let c of ids){let a=windowRows(c),v=aggregate(a.map(r=>r[k]),M[k][2]);markers[c].setTooltipContent(S[c].site+' · '+format(v)+' '+unit);markers[c].setStyle({fillOpacity:cs.includes(c)?.85:.2})}
  $('source').textContent=ids.map(c=>S[c].name+': '+(state[c]||'Sin datos')).join(' | ');
 }
-async function refresh(){if(running)return;running=true;$('refresh').disabled=true;$('status').textContent='Consultando fuentes oficiales...';let n=0;await Promise.all(ids.map(async c=>{try{await query(c);n++}catch(e){state[c]=(state[c]||'Sin datos')+' · '+e.message}render()}));$('status').textContent=n+'/4 localidades actualizadas · '+(n===4?'API':'ver fuentes');$('refresh').disabled=false;running=false}
+async function refresh(){if(running)return;running=true;$('refresh').disabled=true;$('status').textContent='';let n=0;await Promise.all(ids.map(async c=>{try{await query(c);n++}catch(e){state[c]=(state[c]||'Sin datos')+' · '+e.message}render()}));$('status').textContent=n===4?'':'Datos no actualizados; revisar fuentes.';$('refresh').disabled=false;running=false}
 for(let k of keys){let o=document.createElement('option');o.value=k;o.textContent=M[k][0];$('metric').append(o)}
 for(let c of ids)restore(c);
 function syncMode(){let k=$('metric').value;if(!CLIMATE){let option=$('mode').querySelector('[value="accum"]');option.disabled=M[k][2]!=='sum';if(option.disabled&&$('mode').value==='accum')$('mode').value='line'}let idx=$('mode').querySelector('[value="indexed"]');idx.disabled=M[k][1]==='°C';if(idx.disabled&&$('mode').value==='indexed')$('mode').value='line'}
