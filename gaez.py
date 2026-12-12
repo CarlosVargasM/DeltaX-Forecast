@@ -23,9 +23,36 @@ def sample(source,lon,lat):
                 if not getattr(v,"mask",False) and math.isfinite(float(v)):
                     value=float(v)*ds.scales[0]+ds.offsets[0]
             return {"value":value,"unit":ds.units[0],"source":source,"crs":str(ds.crs),"resolution_native":ds.res,"pixel":[r,c],"band_metadata":ds.tags(1),"retrieved_at":datetime.now(timezone.utc).isoformat()}
+
+def catalog(variable,period,model,scenario):
+    """Exact object names from the published GCS catalogue, no invented codes."""
+    import urllib.request,urllib.parse
+    if not all(re.fullmatch(r"[A-Z0-9-]+",x) for x in [variable,period,model,scenario]):raise ValueError("Invalid catalog code")
+    prefix="DATA/GAEZ-V5/MAPSET/"+variable+"/"+".".join(["GAEZ-V5",variable,period,model,scenario])+"."
+    endpoint="https://storage.googleapis.com/storage/v1/b/fao-gismgr-gaez-v5-data/o"
+    rows=[];page=None
+    while True:
+        params={"prefix":prefix,"maxResults":1000}
+        if page:params["pageToken"]=page
+        with urllib.request.urlopen(endpoint+"?"+urllib.parse.urlencode(params),timeout=40) as r:data=json.load(r)
+        for obj in data.get("items",[]):
+            name=obj["name"]
+            if not name.endswith(".tif"):continue
+            parts=name[len(prefix):-4].split(".")
+            if len(parts)!=2:continue
+            crop,water=parts
+            rows.append({"crop":crop,"water":water,"url":"https://storage.googleapis.com/fao-gismgr-gaez-v5-data/"+urllib.parse.quote(name,safe="/"),"updated":obj.get("updated")})
+        page=data.get("nextPageToken")
+        if not page:break
+    return rows
+
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--country",choices=sorted(COUNTRIES),required=True);p.add_argument("--lon",type=float,required=True);p.add_argument("--lat",type=float,required=True);p.add_argument("--config",required=True);p.add_argument("--out",default="gaez-report.json")
-    a=p.parse_args();layers=json.loads(Path(a.config).read_text());results=[]
+    p=argparse.ArgumentParser();p.add_argument("--list",nargs=4,metavar=("VARIABLE","PERIOD","MODEL","SCENARIO"));p.add_argument("--country",choices=sorted(COUNTRIES));p.add_argument("--lon",type=float);p.add_argument("--lat",type=float);p.add_argument("--config");p.add_argument("--out",default="gaez-report.json")
+    a=p.parse_args()
+    if a.list:
+        print(json.dumps(catalog(*a.list),indent=2,allow_nan=False));return
+    if None in (a.country,a.lon,a.lat,a.config):p.error("Country, lon, lat and config required for sampling")
+    layers=json.loads(Path(a.config).read_text());results=[]
     for l in layers:
         try:results.append({"selection":l,"result":sample(url(*(l[k] for k in ("variable","period","model","scenario","crop","water"))),a.lon,a.lat)})
         except Exception as e:results.append({"selection":l,"error":str(e)})
