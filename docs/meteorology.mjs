@@ -12,3 +12,6 @@ export function validObservation(o){
 
 // Distance to published observations, never inferred from missing records.
 export function nearbyObservations(observer, observations){return observations.filter(validObservation).filter(o=>o.kind==='lightning'||o.kind==='radar').map(o=>({...o,distanceKm:distanceKm(observer,o)})).sort((a,b)=>a.distanceKm-b.distanceKm)}
+
+export function bearingDeg(a,b){distanceKm(a,b);const rad=Math.PI/180;const d=(b.lon-a.lon)*rad;const y=Math.sin(d)*Math.cos(b.lat*rad);const x=Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(d);return (Math.atan2(y,x)/rad+360)%360}
+export function relativeBearing(bearing,heading){return ((bearing-heading+540)%360)-180}
