@@ -9,3 +9,6 @@ export function distanceKm(a,b){
 export function validObservation(o){
  return o&&countries.includes(o.country)&&typeof o.site==='string'&&typeof o.source==='string'&&o.source.trim()&&typeof o.time==='string'&&Number.isFinite(Date.parse(o.time))&&['station','radar','lightning','forecast','satellite'].includes(o.kind)&&Number.isFinite(o.lat)&&Math.abs(o.lat)<=90&&Number.isFinite(o.lon)&&Math.abs(o.lon)<=180;
 }
+
+// Distance to published observations, never inferred from missing records.
+export function nearbyObservations(observer, observations){return observations.filter(validObservation).filter(o=>o.kind==='lightning'||o.kind==='radar').map(o=>({...o,distanceKm:distanceKm(observer,o)})).sort((a,b)=>a.distanceKm-b.distanceKm)}
