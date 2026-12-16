@@ -1,0 +1,15 @@
+name: WIS2 official source verification
+on:
+  push:
+    paths:
+      - scripts/wis2_probe.py
+      - .github/workflows/wis2-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/wis2_probe.py
