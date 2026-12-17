@@ -1,0 +1,34 @@
+name: Live rainfall and terrain 3D verification
+on:
+  push:
+    paths:
+      - terrain-rain.mjs
+      - docs/terrain-rain.mjs
+      - tests/terrain-rain.test.mjs
+      - index.html
+      - docs/index.html
+      - .github/workflows/terrain-rain-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/terrain-rain.test.mjs tests/precipitation.test.mjs tests/spatial.test.mjs
+      - run: cmp terrain-rain.mjs docs/terrain-rain.mjs && cmp index.html docs/index.html
+      - name: Validate actual central files and nonempty native meshes
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {PRECIPITATION_URL,framesFor,stats} from './precipitation.mjs';
+          import {meshTerrain} from './terrain-rain.mjs';
+          const get=async u=>{const r=await fetch(u);assert(r.ok,`HTTP ${r.status} ${u}`);return r.json()};
+          const [rain,dem]=await Promise.all([get(PRECIPITATION_URL),get('https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/dem.json')]);
+          const f=framesFor(rain,'PA').at(-1);assert(f,'No live NOAA frame');assert(stats(f).valid>0);console.log(JSON.stringify({frame:f.time,stats:stats(f),nativeGrid:[f.grid.rows,f.grid.cols]}));
+          for(const site of ['PA-ANCON-01','PA-PNM-01','PA-BIOMUSEO-01']){const m=meshTerrain(dem,site,f);assert(m?.records>0&&m.faces>0&&m.valid>0,site);console.log(JSON.stringify({site,records:m.records,faces:m.faces,min:m.minZ,max:m.maxZ,rate:m.maxRate,coverage:m.valid}));}
+          JS
