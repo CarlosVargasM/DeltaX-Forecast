@@ -79,10 +79,13 @@ export class StormPerspective{
   const vertices=new Map(),key=(x,y)=>x.toFixed(7)+','+y.toFixed(7);
   for(const r of s.cells){if(r.rate===null)continue;for(const x of [r.x0,r.x1])for(const y of [r.y0,r.y1]){const k=key(x,y),v=vertices.get(k)||[0,0];v[0]+=r.z;v[1]++;vertices.set(k,v)}}
   const vertex=(x,y,r)=>{const v=vertices.get(key(x,y));return project(x,y,r.rate===null?0:(v?v[0]/v[1]:r.z))};
+  const edges=new Map(),edgeKey=(a,b)=>[a,b].sort().join('|');
+  const cellKeys=r=>[key(r.x0,r.y0),key(r.x1,r.y0),key(r.x1,r.y1),key(r.x0,r.y1)];
+  for(const r of s.cells){if(!(r.rate>0))continue;const k=cellKeys(r);for(let i=0;i<4;i++){const e=edgeKey(k[i],k[(i+1)%4]);edges.set(e,(edges.get(e)||0)+1)}}
   const sorted=s.cells.map(c=>({c,depth:-sin*(c.x0+c.x1)/2+cos*(c.y0+c.y1)/2})).sort((a,b)=>b.depth-a.depth);
   for(const {c:r} of sorted){
    const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=[vertex(r.x0,r.y0,r),vertex(r.x1,r.y0,r),vertex(r.x1,r.y1,r),vertex(r.x0,r.y1,r)];
-   if(r.z>0&&cp>1e-5){ctx.globalAlpha=.32;for(let i=0;i<4;i++){const j=(i+1)%4;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
+   if(r.z>0&&cp>1e-5){ctx.globalAlpha=.32;for(let i=0;i<4;i++){const j=(i+1)%4,k=cellKeys(r);if(edges.get(edgeKey(k[i],k[j]))>1)continue;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
    ctx.globalAlpha=r.rate===null?.35:.78;poly(top,r.color);ctx.globalAlpha=1;
   }
   // GLM marks are detections at recorded horizontal coordinates, never lightning bolt altitude or impact locations.
