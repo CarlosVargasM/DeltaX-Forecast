@@ -123,8 +123,8 @@ export class StormPerspective{
    if(y>h-th/2-4*dpr){y=h-th/2-4*dpr;while(occupied.some(a=>x<a.x+a.w&&x+tw>a.x&&Math.abs(y-a.y)<(th+a.h)/2+3*dpr)&&y>th/2)y-=th+3*dpr}
    occupied.push({x,y,w:tw,h:th});line(q,[x,y],'#dce7f1');ctx.fillStyle='#101417ee';ctx.fillRect(x,y-th/2,tw,th);ctx.fillStyle='#dce7f1';ctx.fillText(p.label,x+6*dpr,y);
   }
-  const origin=project(s.x0,s.y0),north=project(s.x0,s.y0+s.extent*.13);
-  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.fillText('© OpenStreetMap contributors',w-12*dpr,h-15*dpr);ctx.textAlign='left';if(Number.isFinite(this.selectedRate)){const label=this.selectedRate.toLocaleString(undefined,{maximumFractionDigits:2})+' mm/h';const tw=ctx.measureText(label).width+24*dpr;ctx.fillStyle='#20252aee';ctx.fillRect(w/2-tw/2,12*dpr,tw,30*dpr);ctx.fillStyle='#fff';ctx.fillText(label,w/2-tw/2+12*dpr,27*dpr);}
+  const origin=project(s.x0,s.y0),northArrow=project(s.x0,s.y0+s.extent*.13);
+  line(origin,northArrow,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',northArrow[0]+4*dpr,northArrow[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.fillText('© OpenStreetMap contributors',w-12*dpr,h-15*dpr);ctx.textAlign='left';if(Number.isFinite(this.selectedRate)){const label=this.selectedRate.toLocaleString(undefined,{maximumFractionDigits:2})+' mm/h';const tw=ctx.measureText(label).width+24*dpr;ctx.fillStyle='#20252aee';ctx.fillRect(w/2-tw/2,12*dpr,tw,30*dpr);ctx.fillStyle='#fff';ctx.fillText(label,w/2-tw/2+12*dpr,27*dpr);}
  }
 }
 export function drawStormCompass(canvas,result,scale){
