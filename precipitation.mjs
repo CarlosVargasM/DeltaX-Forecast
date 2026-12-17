@@ -28,11 +28,11 @@ export function nearestRain(observer,f){
 }
 export function rainColor(rate,scale){if(!finite(rate)||rate<0)return null;if(rate===0)return 'rgba(0,0,0,0)';const t=scale>0?Math.max(0,Math.min(1,Math.log1p(rate)/Math.log1p(scale))):0;return 'hsl('+ (215*(1-t)) +' 94% '+ (62-8*t) +'%)'}
 export function seriesBounds(frames){let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;for(const f of frames){if(f.grid){const g=f.grid;west=Math.min(west,g.west-g.dlon/2);east=Math.max(east,g.west+(g.cols-.5)*g.dlon);south=Math.min(south,g.north-(g.rows-.5)*g.dlat);north=Math.max(north,g.north+g.dlat/2)}else for(const c of f.cells){west=Math.min(west,c.west);east=Math.max(east,c.east);south=Math.min(south,c.south);north=Math.max(north,c.north)}}return Number.isFinite(west)?{west,east,south,north}:null}
-export function drawRain(canvas,f,bounds,scale,observer){
+export function drawRain(canvas,f,bounds,scale,observer,flashes=[]){
  const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d');ctx.fillStyle='#0b1118';ctx.fillRect(0,0,w,h);if(!f||!bounds)return;
  const aspect=(bounds.east-bounds.west)*Math.cos((bounds.north+bounds.south)*Math.PI/360)/(bounds.north-bounds.south),dw=Math.min(w,h*aspect),dh=dw/aspect,ox=(w-dw)/2,oy=(h-dh)/2;
  const x=v=>ox+(v-bounds.west)/(bounds.east-bounds.west)*dw,y=v=>oy+(bounds.north-v)/(bounds.north-bounds.south)*dh;
  for(const c of cellsOf(f)){if(c.rate===0)continue;ctx.fillStyle=rainColor(c.rate,scale)??'#3b444f';ctx.fillRect(x(c.west),y(c.north),x(c.east)-x(c.west),y(c.south)-y(c.north))}
- ctx.strokeStyle='#8995a0';ctx.strokeRect(ox,oy,dw,dh);
+ ctx.strokeStyle='#8995a0';ctx.strokeRect(ox,oy,dw,dh);ctx.strokeStyle='#ffe891';ctx.lineWidth=1.2;for(const a of flashes){if(a.lon<bounds.west||a.lon>bounds.east||a.lat<bounds.south||a.lat>bounds.north)continue;const px=x(a.lon),py=y(a.lat);ctx.beginPath();ctx.moveTo(px-3,py);ctx.lineTo(px+3,py);ctx.moveTo(px,py-3);ctx.lineTo(px,py+3);ctx.stroke()}
  if(observer&&observer.lon>=bounds.west&&observer.lon<=bounds.east&&observer.lat>=bounds.south&&observer.lat<=bounds.north){ctx.beginPath();ctx.arc(x(observer.lon),y(observer.lat),5,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#000';ctx.stroke()}
 }

@@ -1,0 +1,26 @@
+name: Historical replay UI checks
+on:
+  push:
+    paths:
+      - index.html
+      - docs/index.html
+      - precipitation.mjs
+      - docs/precipitation.mjs
+      - .github/workflows/historical-replay-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module -e "import fs from 'node:fs';const s=fs.readFileSync('index.html','utf8');const m=s.match(/<script type=\x22module\x22>([\s\S]+)<\/script>/);if(!m)throw Error('No script');fs.writeFileSync('/tmp/replay-ui.mjs',m[1]);"
+          node --check /tmp/replay-ui.mjs
+          node --test tests/precipitation.test.mjs tests/spatial.test.mjs tests/terrain-rain.test.mjs
+          cmp index.html docs/index.html
+          cmp precipitation.mjs docs/precipitation.mjs
