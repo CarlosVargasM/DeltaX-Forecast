@@ -75,6 +75,20 @@ export class StormPerspective{
   const footprint=(x0,x1,y0,y1,z)=>[project(x0,y0,z),project(x1,y0,z),project(x1,y1,z),project(x0,y1,z)];
   poly(footprint(s.x0,s.x1,s.y0,s.y1,0),'#14232c','#667b8c');
   ctx.lineWidth=Math.max(1,dpr*.75);
+  // OSM raster tiles projected onto the geographic ground plane.
+  const b=s.bounds,span=Math.max(b.east-b.west,b.north-b.south);
+  const z=Math.max(0,Math.min(15,Math.floor(Math.log2(360/Math.max(span,0.00001))))),n=2**z;
+  const tx=lon=>(lon+180)/360*n,ty=lat=>(1-Math.asinh(Math.tan(Math.max(-85.0511,Math.min(85.0511,lat))*rad))/Math.PI)/2*n;
+  const lon=x=>x/n*360-180,lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/rad;
+  const east=v=>(v-(b.west+b.east)/2)*km*Math.cos((b.north+b.south)/2*rad),north=v=>(v-(b.north+b.south)/2)*km;
+  this.tiles??=new Map();
+  ctx.save();const clip=footprint(s.x0,s.x1,s.y0,s.y1,0);ctx.beginPath();clip.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.clip();
+  for(let x=Math.max(0,Math.floor(tx(b.west)));x<=Math.min(n-1,Math.floor(tx(b.east)));x++)for(let y=Math.max(0,Math.floor(ty(b.north)));y<=Math.min(n-1,Math.floor(ty(b.south)));y++){
+   const k=z+'/'+x+'/'+y;let im=this.tiles.get(k);if(!im){im=new Image();this.tiles.set(k,im);im.onload=()=>this.draw();im.src='https://tile.openstreetmap.org/'+k+'.png';}
+   if(!im.complete||!im.naturalWidth)continue;
+   const a=project(east(lon(x)),north(lat(y))),u=project(east(lon(x+1)),north(lat(y))),v=project(east(lon(x)),north(lat(y+1)));
+   ctx.save();ctx.transform((u[0]-a[0])/256,(u[1]-a[1])/256,(v[0]-a[0])/256,(v[1]-a[1])/256,a[0],a[1]);ctx.globalAlpha=.65;ctx.drawImage(im,0,0,256,256);ctx.restore();
+  }ctx.restore();
   // Native georeferenced DEM samples; no synthetic terrain outside coverage.
   for(const p of s.terrain??[]){const q=project(p.x,p.y,p.z/1000);const t=Math.max(0,Math.min(1,p.z/300));ctx.fillStyle='rgb('+Math.round(42+70*t)+','+Math.round(75+65*t)+','+Math.round(52+45*t)+')';ctx.fillRect(q[0],q[1],Math.max(1,unit*.03),Math.max(1,unit*.03));}
   // Geographic reference grid, equal-distance intervals; no resampling of precipitation.
@@ -110,7 +124,7 @@ export class StormPerspective{
    occupied.push({x,y,w:tw,h:th});line(q,[x,y],'#dce7f1');ctx.fillStyle='#101417ee';ctx.fillRect(x,y-th/2,tw,th);ctx.fillStyle='#dce7f1';ctx.fillText(p.label,x+6*dpr,y);
   }
   const origin=project(s.x0,s.y0),north=project(s.x0,s.y0+s.extent*.13);
-  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);if(Number.isFinite(this.selectedRate)){const label=this.selectedRate.toLocaleString(undefined,{maximumFractionDigits:2})+' mm/h';const tw=ctx.measureText(label).width+24*dpr;ctx.fillStyle='#20252aee';ctx.fillRect(w/2-tw/2,12*dpr,tw,30*dpr);ctx.fillStyle='#fff';ctx.fillText(label,w/2-tw/2+12*dpr,27*dpr);}
+  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.fillText('© OpenStreetMap contributors',w-12*dpr,h-15*dpr);ctx.textAlign='left';if(Number.isFinite(this.selectedRate)){const label=this.selectedRate.toLocaleString(undefined,{maximumFractionDigits:2})+' mm/h';const tw=ctx.measureText(label).width+24*dpr;ctx.fillStyle='#20252aee';ctx.fillRect(w/2-tw/2,12*dpr,tw,30*dpr);ctx.fillStyle='#fff';ctx.fillText(label,w/2-tw/2+12*dpr,27*dpr);}
  }
 }
 export function drawStormCompass(canvas,result,scale){
