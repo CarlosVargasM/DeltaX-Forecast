@@ -31,6 +31,12 @@ jobs:
             await page.goto('http://localhost:8765/',{waitUntil:'domcontentloaded'});
             await page.waitForTimeout(8000);
             await page.screenshot({path:'evidence/mobile.png',fullPage:true});
+            await page.locator('#countries button').filter({hasText:'Panamá'}).click();
+            await page.locator('#rainreplay').click();
+            await page.waitForTimeout(15000);
+            await page.locator('#storm3d').scrollIntoViewIfNeeded();
+            await page.screenshot({path:'evidence/historical-storm.png'});
+            console.log('Historical status:',await page.locator('#stormmeta').innerText());
             const result=await page.evaluate(()=>({title:document.title,storm:!!document.querySelector('#storm3d'),rain:!!document.querySelector('#precipmap'),camera:!!document.querySelector('#arvideo')}));
             console.log(JSON.stringify({result,errors}));
             if(errors.length||!result.storm||!result.rain||!result.camera)process.exitCode=1;
