@@ -1,4 +1,4 @@
-import json, threading, ssl
+import json, threading, ssl, os
 from collections import Counter
 import paho.mqtt.client as mqtt
 ids={'urn:wmo:md:pa-imhpa:imhpa_mech_synop','urn:wmo:md:pa-imhpa:imhpa_synop','urn:wmo:md:pa-imhpa:cap-avisos'}
@@ -28,6 +28,6 @@ c.on_connect=connect;c.on_subscribe=subscribed;c.on_message=message
 c.connect('globalbroker.meteo.fr',8883,60);c.loop_start()
 try:
  if not ready.wait(30):raise RuntimeError('Subscription not confirmed')
- threading.Event().wait(300)
+ threading.Event().wait(int(os.environ.get('WIS2_LISTEN_SECONDS','3600')))
 finally:c.disconnect();c.loop_stop()
 print('COUNTS',json.dumps({i:counts[i] for i in sorted(ids)}),flush=True)
