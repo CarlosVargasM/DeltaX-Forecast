@@ -1,0 +1,18 @@
+name: Verify public meteorology format
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-format-check.yml'
+      - 'docs/index.html'
+  workflow_dispatch:
+jobs:
+  public-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fLsS -H 'Cache-Control: no-cache' "https://carlosvargasm.github.io/DeltaX-Meteorology/?revision=$GITHUB_SHA" -o /tmp/public.html
+          sha256sum docs/index.html /tmp/public.html
+          grep -F 'height:78dvh' /tmp/public.html
+          grep -F 'id="arclose"' /tmp/public.html
+          cmp docs/index.html /tmp/public.html
