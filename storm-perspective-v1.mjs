@@ -2,7 +2,7 @@ import {cellsOf,seriesBounds,rainColor,validFrame} from './precipitation.mjs';
 import {distanceKm,bearingDeg,relativeBearing} from './meteorology.mjs';
 const rad=Math.PI/180, km=6371.0088*rad;
 const finite=Number.isFinite;
-export function stormScene(frame,flashes=[],sites=[],observer=null,scale=null){
+export function stormScene(frame,flashes=[],sites=[],observer=null,scale=null,terrain=[]){
  if(!validFrame(frame))return null;
  const bounds=seriesBounds([frame]),lat0=(bounds.north+bounds.south)/2,lon0=(bounds.west+bounds.east)/2;
  const cos=Math.cos(lat0*rad),east=lon=>(lon-lon0)*km*cos,north=lat=>(lat-lat0)*km;
@@ -18,7 +18,7 @@ export function stormScene(frame,flashes=[],sites=[],observer=null,scale=null){
  for(const c of cells){c.z=height(c.rate);c.color=c.rate===null?'#3b444f':rainColor(c.rate,colorMax)}
  const inBounds=p=>p&&finite(p.lat)&&finite(p.lon)&&p.lat>=bounds.south&&p.lat<=bounds.north&&p.lon>=bounds.west&&p.lon<=bounds.east;
  const point=p=>({...p,x:east(p.lon),y:north(p.lat)});
- return {time:frame.time,source:frame.source,kind:frame.kind,bounds,x0,x1,y0,y1,extent,cells,valid,missing,rainy,max,colorMax,flashes:flashes.filter(inBounds).map(point),sites:sites.filter(inBounds).map(point),observer:inBounds(observer)?point(observer):null};
+ return {time:frame.time,source:frame.source,kind:frame.kind,bounds,x0,x1,y0,y1,extent,cells,terrain:terrain.filter(inBounds).map(point),valid,missing,rainy,max,colorMax,flashes:flashes.filter(inBounds).map(point),sites:sites.filter(inBounds).map(point),observer:inBounds(observer)?point(observer):null};
 }
 // Bearings use horizontal positions only. This compass strip is not optical camera anchoring.
 const directionCache=new WeakMap();
@@ -75,6 +75,8 @@ export class StormPerspective{
   const footprint=(x0,x1,y0,y1,z)=>[project(x0,y0,z),project(x1,y0,z),project(x1,y1,z),project(x0,y1,z)];
   poly(footprint(s.x0,s.x1,s.y0,s.y1,0),'#14232c','#667b8c');
   ctx.lineWidth=Math.max(1,dpr*.75);
+  // Native georeferenced DEM samples; no synthetic terrain outside coverage.
+  for(const p of s.terrain??[]){const q=project(p.x,p.y,p.z/1000);const t=Math.max(0,Math.min(1,p.z/300));ctx.fillStyle='rgb('+Math.round(42+70*t)+','+Math.round(75+65*t)+','+Math.round(52+45*t)+')';ctx.fillRect(q[0],q[1],Math.max(1,unit*.03),Math.max(1,unit*.03));}
   // Geographic reference grid, equal-distance intervals; no resampling of precipitation.
   const gridStep=s.extent/8;
   for(let x=Math.ceil(s.x0/gridStep)*gridStep;x<s.x1;x+=gridStep)line(project(x,s.y0),project(x,s.y1),'#2a3e4b');
