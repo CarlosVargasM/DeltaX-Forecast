@@ -75,9 +75,13 @@ export class StormPerspective{
   const gridStep=s.extent/8;
   for(let x=Math.ceil(s.x0/gridStep)*gridStep;x<s.x1;x+=gridStep)line(project(x,s.y0),project(x,s.y1),'#2a3e4b');
   for(let y=Math.ceil(s.y0/gridStep)*gridStep;y<s.y1;y+=gridStep)line(project(s.x0,y),project(s.x1,y),'#2a3e4b');
+  // Shared corner heights form a continuous intensity surface without changing source values.
+  const vertices=new Map(),key=(x,y)=>x.toFixed(7)+','+y.toFixed(7);
+  for(const r of s.cells){if(r.rate===null)continue;for(const x of [r.x0,r.x1])for(const y of [r.y0,r.y1]){const k=key(x,y),v=vertices.get(k)||[0,0];v[0]+=r.z;v[1]++;vertices.set(k,v)}}
+  const vertex=(x,y,r)=>{const v=vertices.get(key(x,y));return project(x,y,r.rate===null?0:(v?v[0]/v[1]:r.z))};
   const sorted=s.cells.map(c=>({c,depth:-sin*(c.x0+c.x1)/2+cos*(c.y0+c.y1)/2})).sort((a,b)=>b.depth-a.depth);
   for(const {c:r} of sorted){
-   const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=footprint(r.x0,r.x1,r.y0,r.y1,r.z);
+   const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=[vertex(r.x0,r.y0,r),vertex(r.x1,r.y0,r),vertex(r.x1,r.y1,r),vertex(r.x0,r.y1,r)];
    if(r.z>0&&cp>1e-5){ctx.globalAlpha=.32;for(let i=0;i<4;i++){const j=(i+1)%4;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
    ctx.globalAlpha=r.rate===null?.35:.78;poly(top,r.color);ctx.globalAlpha=1;
   }
