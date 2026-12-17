@@ -44,10 +44,10 @@ export class StormPerspective{
  constructor(canvas){
   this.canvas=canvas;this.ctx=canvas.getContext('2d');if(!this.ctx)throw Error('Canvas unavailable');
   this.scene=null;this.yaw=-.48;this.pitch=.66;this.zoom=1;this.frameRequest=null;
-  let drag=null;const queue=()=>{if(this.frameRequest===null)this.frameRequest=requestAnimationFrame(()=>{this.frameRequest=null;this.draw()})};
-  canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});
-  canvas.addEventListener('pointermove',e=>{if(!drag)return;this.yaw+=(e.clientX-drag[0])*.009;this.pitch=Math.max(.12,Math.min(Math.PI/2,this.pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];queue()});
-  const end=()=>drag=null;canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+  let drag=null;const pointers=new Map();let pinch=null;const queue=()=>{if(this.frameRequest===null)this.frameRequest=requestAnimationFrame(()=>{this.frameRequest=null;this.draw()})};
+  canvas.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,[e.clientX,e.clientY]);drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);if(pointers.size===2){const [a,b]=pointers.values();pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);}});
+  canvas.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===2){const [a,b]=pointers.values(),d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch>0&&d>0)this.zoom*=d/pinch;pinch=d;queue();return;}if(!drag)return;this.yaw+=(e.clientX-drag[0])*.009;this.pitch=Math.max(.12,Math.min(Math.PI/2,this.pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];queue()});
+  const end=e=>{pointers.delete(e.pointerId);pinch=null;drag=pointers.size===1?[...pointers.values()][0]:null;};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
   canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom*=Math.exp(-e.deltaY*.001);queue()},{passive:false});
   canvas.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')this.yaw-=.15;else if(e.key==='ArrowRight')this.yaw+=.15;else if(e.key==='ArrowUp')this.pitch=Math.min(Math.PI/2,this.pitch+.1);else if(e.key==='ArrowDown')this.pitch=Math.max(.12,this.pitch-.1);else if(e.key==='+')this.zoom*=1.15;else if(e.key==='-')this.zoom/=1.15;else return;e.preventDefault();queue()});
   window.addEventListener('resize',queue);
