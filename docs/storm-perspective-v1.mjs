@@ -87,14 +87,14 @@ export class StormPerspective{
    const k=z+'/'+x+'/'+y;let im=this.tiles.get(k);if(!im){im=new Image();this.tiles.set(k,im);im.onload=()=>this.draw();im.src='https://tile.openstreetmap.org/'+k+'.png';}
    if(!im.complete||!im.naturalWidth)continue;
    const a=project(east(lon(x)),north(lat(y))),u=project(east(lon(x+1)),north(lat(y))),v=project(east(lon(x)),north(lat(y+1)));
-   ctx.save();ctx.transform((u[0]-a[0])/256,(u[1]-a[1])/256,(v[0]-a[0])/256,(v[1]-a[1])/256,a[0],a[1]);ctx.globalAlpha=.65;ctx.drawImage(im,0,0,256,256);ctx.restore();
+   ctx.save();ctx.transform((u[0]-a[0])/256,(u[1]-a[1])/256,(v[0]-a[0])/256,(v[1]-a[1])/256,a[0],a[1]);ctx.globalAlpha=.85;ctx.drawImage(im,0,0,256,256);ctx.fillStyle='#08121b';ctx.globalAlpha=.38;ctx.fillRect(0,0,256,256);ctx.restore();
   }ctx.restore();
   // Native georeferenced DEM samples; no synthetic terrain outside coverage.
   for(const p of s.terrain??[]){const q=project(p.x,p.y,p.z/1000);const t=Math.max(0,Math.min(1,p.z/300));ctx.fillStyle='rgb('+Math.round(42+70*t)+','+Math.round(75+65*t)+','+Math.round(52+45*t)+')';ctx.fillRect(q[0],q[1],Math.max(1,unit*.03),Math.max(1,unit*.03));}
   // Geographic reference grid, equal-distance intervals; no resampling of precipitation.
   const gridStep=s.extent/8;
-  for(let x=Math.ceil(s.x0/gridStep)*gridStep;x<s.x1;x+=gridStep)line(project(x,s.y0),project(x,s.y1),'#2a3e4b');
-  for(let y=Math.ceil(s.y0/gridStep)*gridStep;y<s.y1;y+=gridStep)line(project(s.x0,y),project(s.x1,y),'#2a3e4b');
+  if(![...this.tiles.values()].some(im=>im.complete&&im.naturalWidth))for(let x=Math.ceil(s.x0/gridStep)*gridStep;x<s.x1;x+=gridStep)line(project(x,s.y0),project(x,s.y1),'#2a3e4b');
+  if(![...this.tiles.values()].some(im=>im.complete&&im.naturalWidth))for(let y=Math.ceil(s.y0/gridStep)*gridStep;y<s.y1;y+=gridStep)line(project(s.x0,y),project(s.x1,y),'#2a3e4b');
   // Shared corner heights form a continuous intensity surface without changing source values.
   const vertices=new Map(),key=(x,y)=>x.toFixed(7)+','+y.toFixed(7);
   for(const r of s.cells){if(r.rate===null)continue;for(const x of [r.x0,r.x1])for(const y of [r.y0,r.y1]){const k=key(x,y),v=vertices.get(k)||[0,0];v[0]+=r.z;v[1]++;vertices.set(k,v)}}
