@@ -68,7 +68,7 @@ export class StormPerspective{
   const corners=[],zMax=s.max>0?s.extent*.25*Math.log1p(s.max)/Math.log1p(s.colorMax):0;
   for(const x of [s.x0,s.x1])for(const y of [s.y0,s.y1])for(const z of [0,zMax])corners.push(rotate(x,y,z));
   const minX=Math.min(...corners.map(p=>p[0])),maxX=Math.max(...corners.map(p=>p[0])),minY=Math.min(...corners.map(p=>p[1])),maxY=Math.max(...corners.map(p=>p[1]));
-  const unit=Math.min(w*.87/(maxX-minX||1),h*.82/(maxY-minY||1))*this.zoom,centerX=(maxX+minX)/2,centerY=(maxY+minY)/2;
+  const unit=(h>w?Math.max(w*.98/(maxX-minX||1),h*.72/(maxY-minY||1)):Math.min(w*.96/(maxX-minX||1),h*.9/(maxY-minY||1)))*this.zoom,centerX=(maxX+minX)/2,centerY=(maxY+minY)/2;
   const project=(x,y,z=0)=>{const [X,Y,D]=rotate(x,y,z);return [w*.5+(X-centerX)*unit,h*.5-(Y-centerY)*unit,D]};
   const poly=(points,fill,stroke)=>{ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(const p of points.slice(1))ctx.lineTo(p[0],p[1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}};
   const line=(a,b,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};
