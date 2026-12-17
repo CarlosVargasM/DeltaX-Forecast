@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {validFrame,framesFor,stats,nearestRain,rainColor,seriesBounds} from '../precipitation.mjs';
+// Unit-test fixtures only; never published as operational measurements.
+const frame={country:'PA',source:'fixture',time:'2026-01-01T00:00:00Z',kind:'observed_estimate',unit:'mm/h',cells:[{west:-80,east:-79,south:8,north:9,rate:0},{west:-79,east:-78,south:8,north:9,rate:3.417},{west:-78,east:-77,south:8,north:9,rate:null}]};
+test('preserves continuous rates, zero and null',()=>{assert(validFrame(frame));assert.deepEqual(stats(frame),{valid:2,missing:1,max:3.417});assert.equal(rainColor(null,10),null);assert.notEqual(rainColor(3.417,10),rainColor(3.418,10));assert(!validFrame({...frame,unit:'mm'}));assert(!validFrame({...frame,cells:[{...frame.cells[0],rate:-1}]}))});
+test('distinguishes observation and forecast; nearest raining cell footprint',()=>{assert.equal(framesFor({frames:[frame,{...frame,kind:'forecast'}]},'PA').length,1);assert.equal(nearestRain({lat:8.5,lon:-78.5},frame).km,0);assert.equal(nearestRain({lat:8.5,lon:-79.5},frame).rate,3.417);assert.deepEqual(seriesBounds([frame]),{west:-80,east:-77,south:8,north:9})});
