@@ -78,8 +78,8 @@ export class StormPerspective{
   const sorted=s.cells.map(c=>({c,depth:-sin*(c.x0+c.x1)/2+cos*(c.y0+c.y1)/2})).sort((a,b)=>b.depth-a.depth);
   for(const {c:r} of sorted){
    const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=footprint(r.x0,r.x1,r.y0,r.y1,r.z);
-   if(r.z>0&&cp>1e-5){ctx.globalAlpha=.45;for(let i=0;i<4;i++){const j=(i+1)%4;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
-   poly(top,r.color);
+   if(r.z>0&&cp>1e-5){ctx.globalAlpha=.32;for(let i=0;i<4;i++){const j=(i+1)%4;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
+   ctx.globalAlpha=r.rate===null?.35:.78;poly(top,r.color);ctx.globalAlpha=1;
   }
   // GLM marks are detections at recorded horizontal coordinates, never lightning bolt altitude or impact locations.
   ctx.lineWidth=1.4*dpr;
