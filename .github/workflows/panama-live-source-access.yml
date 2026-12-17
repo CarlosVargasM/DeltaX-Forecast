@@ -41,6 +41,44 @@ jobs:
                   rows=root.findall('s:Contents',ns)
                   out.append({'http':code,'prefix':prefix,'files':len(rows),'latest_key':rows[-1].findtext('s:Key',namespaces=ns) if rows else None,'last_modified':rows[-1].findtext('s:LastModified',namespaces=ns) if rows else None})
               return {'scope':'metadata only; no satellite data downloaded; Panama event coverage not tested', 'hours':out}
+          def enterprise_rain():
+              base='https://noaa-enterprise-rainrate-pds.s3.amazonaws.com/?'
+              ns={'s':'http://s3.amazonaws.com/doc/2006-03-01/'}
+              def ls(prefix='',delimiter=None):
+                  params={'list-type':'2','prefix':prefix,'max-keys':1000}
+                  if delimiter: params['delimiter']=delimiter
+                  code,_,body=fetch(base+q.urlencode(params))
+                  root=ET.fromstring(body)
+                  dirs=[r.findtext('s:Prefix',namespaces=ns) for r in root.findall('s:CommonPrefixes',ns)]
+                  rows=[{'key':r.findtext('s:Key',namespaces=ns),'last_modified':r.findtext('s:LastModified',namespaces=ns),'size':r.findtext('s:Size',namespaces=ns)} for r in root.findall('s:Contents',ns)]
+                  return code,dirs,rows
+              code,dirs,rows=ls('', '/')
+              print(json.dumps({'enterprise_bucket_root':dirs,'root_objects':rows[:5]}),flush=True)
+              current=[now,now-dt.timedelta(hours=1),now-dt.timedelta(hours=2)]
+              prefixes=set()
+              for p in ['']+dirs:
+                  if p and not any(x in p.lower() for x in ['rain','err','glb','2026','data']): continue
+                  for t in current:
+                      for fmt in ['%Y/%m/%d/%H/','%Y/%j/%H/','%Y%m%d/%H/','%Y/%m/%d/']:
+                          prefixes.add(p+t.strftime(fmt))
+              # Discover exact hierarchy by preferring latest branches; only metadata is retrieved.
+              def newest(p,depth=0):
+                  code,ds,rs=ls(p,'/')
+                  if rs and any(x['key'].endswith('.nc') for x in rs): return rs
+                  if depth<7 and ds:
+                      return newest(sorted(ds)[-1],depth+1)
+                  return []
+              candidates=[]
+              for p in dirs:
+                  try: candidates+=newest(p)
+                  except Exception as e: print(str(e),flush=True)
+              for p in sorted(prefixes):
+                  try:
+                      _,_,rs=ls(p)
+                      candidates+=rs
+                  except Exception: pass
+              rows={x['key']:x for x in candidates if x['key'].endswith('.nc')}
+              return {'http':code,'files_found':len(rows),'latest':sorted(rows.values(),key=lambda x:x['last_modified'])[-8:],'scope':'metadata only; no retrieval of satellite files'}
           def acp():
               code,headers,_=fetch('https://radar-meteorologico.delcanal.com/movie2.gif','HEAD')
               return {'http':code,'content_type':headers.get('Content-Type'),'last_modified':headers.get('Last-Modified'),'scope':'image metadata only, not numerical volume'}
@@ -48,6 +86,6 @@ jobs:
               base='https://sensored.imhpa.gob.pa/oapi'
               code,_,body=fetch(base+'/collections?f=json');j=json.loads(body)
               return {'http':code,'collections':[r['id'] for r in j.get('collections',[])]}
-          with cf.ThreadPoolExecutor(max_workers=6) as ex:
-              list(ex.map(lambda p:check(*p), [('NOAA METAR',metar),('RainViewer',rainviewer),('NOAA GOES-19 GLM listing',lambda:goes_listing('GLM-L2-LCFA')),('NOAA GOES-19 rainfall RRQPE listing',lambda:goes_listing('ABI-L2-RRQPEF')),('ACP radar HEAD',acp),('IMHPA HTTP',imhpa)]))
+          with cf.ThreadPoolExecutor(max_workers=7) as ex:
+              list(ex.map(lambda p:check(*p), [('NOAA METAR',metar),('RainViewer',rainviewer),('NOAA GOES-19 GLM listing',lambda:goes_listing('GLM-L2-LCFA')),('NOAA GOES-19 rainfall RRQPE listing',lambda:goes_listing('ABI-L2-RRQPEF')),('NOAA Enterprise Rain Rate listing',enterprise_rain),('ACP radar HEAD',acp),('IMHPA HTTP',imhpa)]))
           PY
