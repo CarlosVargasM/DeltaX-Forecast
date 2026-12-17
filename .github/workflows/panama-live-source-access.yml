@@ -1,0 +1,53 @@
+name: Panama live alternative source access
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/panama-live-source-access.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check public metadata and station records (no satellite downloads)
+        run: |
+          python -u - <<'PY'
+          import urllib.request as u, urllib.parse as q, json, datetime as dt, xml.etree.ElementTree as ET, concurrent.futures as cf
+          now=dt.datetime.now(dt.timezone.utc)
+          def fetch(url,method='GET'):
+              with u.urlopen(u.Request(url,method=method,headers={'User-Agent':'DeltaX-Meteorology source verification/1.0','Accept':'*/*'}),timeout=25) as r:
+                  return r.status,dict(r.headers),r.read() if method=='GET' else b''
+          def check(label,fn):
+              try: result=fn(); print(json.dumps({'provider':label,'result':result},ensure_ascii=False),flush=True)
+              except Exception as e: print(json.dumps({'provider':label,'error':str(e)},ensure_ascii=False),flush=True)
+          def metar():
+              url='https://aviationweather.gov/api/data/metar?ids=MPTO,MPMG,MPPA&format=json&hours=3'
+              code,_,body=fetch(url)
+              rows=json.loads(body) if body else []
+              return {'http':code,'records':len(rows),'observations':[{k:r.get(k) for k in ['icaoId','reportTime','obsTime','lat','lon','temp','dewp','wdir','wspd','altim','rawOb']} for r in rows]}
+          def rainviewer():
+              code,_,body=fetch('https://api.rainviewer.com/public/weather-maps.json')
+              j=json.loads(body);frames=j['radar']['past']
+              return {'http':code,'frames':len(frames),'latest_utc':dt.datetime.fromtimestamp(frames[-1]['time'],dt.timezone.utc).isoformat() if frames else None,'scope':'global frame metadata only; local radar coverage and license not tested'}
+          def glm():
+              out=[]
+              for t in [now-dt.timedelta(hours=1),now]:
+                  prefix=t.strftime('GLM-L2-LCFA/%Y/%j/%H/')
+                  code,_,body=fetch('https://noaa-goes19.s3.amazonaws.com/?'+q.urlencode({'list-type':'2','prefix':prefix,'max-keys':1000}))
+                  root=ET.fromstring(body);ns={'s':'http://s3.amazonaws.com/doc/2006-03-01/'}
+                  rows=root.findall('s:Contents',ns)
+                  out.append({'http':code,'prefix':prefix,'files':len(rows),'latest_key':rows[-1].findtext('s:Key',namespaces=ns) if rows else None,'last_modified':rows[-1].findtext('s:LastModified',namespaces=ns) if rows else None})
+              return {'scope':'metadata only; no satellite data downloaded; Panama event coverage not tested', 'hours':out}
+          def acp():
+              code,headers,_=fetch('https://radar-meteorologico.delcanal.com/movie2.gif','HEAD')
+              return {'http':code,'content_type':headers.get('Content-Type'),'last_modified':headers.get('Last-Modified'),'scope':'image metadata only, not numerical volume'}
+          def imhpa():
+              base='https://sensored.imhpa.gob.pa/oapi'
+              code,_,body=fetch(base+'/collections?f=json');j=json.loads(body)
+              return {'http':code,'collections':[r['id'] for r in j.get('collections',[])]}
+          with cf.ThreadPoolExecutor(max_workers=5) as ex:
+              list(ex.map(lambda p:check(*p), [('NOAA METAR',metar),('RainViewer',rainviewer),('NOAA GOES-19 GLM listing',glm),('ACP radar HEAD',acp),('IMHPA HTTP',imhpa)]))
+          PY
