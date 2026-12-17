@@ -1,0 +1,98 @@
+import {cellsOf,seriesBounds,rainColor,validFrame} from './precipitation.mjs';
+import {distanceKm,bearingDeg,relativeBearing} from './meteorology.mjs';
+const rad=Math.PI/180, km=6371.0088*rad;
+const finite=Number.isFinite;
+export function stormScene(frame,flashes=[],sites=[],observer=null,scale=null){
+ if(!validFrame(frame))return null;
+ const bounds=seriesBounds([frame]),lat0=(bounds.north+bounds.south)/2,lon0=(bounds.west+bounds.east)/2;
+ const cos=Math.cos(lat0*rad),east=lon=>(lon-lon0)*km*cos,north=lat=>(lat-lat0)*km;
+ const x0=east(bounds.west),x1=east(bounds.east),y0=north(bounds.south),y1=north(bounds.north),extent=Math.max(x1-x0,y1-y0);
+ let max=0,valid=0,missing=0,rainy=0;
+ const cells=[];
+ for(const c of cellsOf(frame)){
+  if(c.rate===null){missing++;cells.push({x0:east(c.west),x1:east(c.east),y0:north(c.south),y1:north(c.north),rate:null});continue;}
+  valid++;if(c.rate===0)continue;
+  rainy++;max=Math.max(max,c.rate);cells.push({x0:east(c.west),x1:east(c.east),y0:north(c.south),y1:north(c.north),rate:c.rate});
+ }
+ const colorMax=Math.max(max,finite(scale)?scale:0), height=rate=>rate===null||colorMax===0?0:extent*.25*Math.log1p(rate)/Math.log1p(colorMax);
+ for(const c of cells){c.z=height(c.rate);c.color=c.rate===null?'#3b444f':rainColor(c.rate,colorMax)}
+ const inBounds=p=>p&&finite(p.lat)&&finite(p.lon)&&p.lat>=bounds.south&&p.lat<=bounds.north&&p.lon>=bounds.west&&p.lon<=bounds.east;
+ const point=p=>({...p,x:east(p.lon),y:north(p.lat)});
+ return {time:frame.time,source:frame.source,kind:frame.kind,bounds,x0,x1,y0,y1,extent,cells,valid,missing,rainy,max,colorMax,flashes:flashes.filter(inBounds).map(point),sites:sites.filter(inBounds).map(point),observer:inBounds(observer)?point(observer):null};
+}
+// Bearings use horizontal positions only. This compass strip is not optical camera anchoring.
+const directionCache=new WeakMap();
+export function stormCompass(frame,flashes,observer,heading){
+ if(!validFrame(frame)||!observer||!finite(heading))return null;
+ let cached=directionCache.get(frame);
+ if(!cached||cached.lat!==observer.lat||cached.lon!==observer.lon){
+ const rain=[];
+ for(const c of cellsOf(frame)){
+  if(!(c.rate>0))continue;
+  const p={lat:(c.south+c.north)/2,lon:(c.west+c.east)/2};
+  const nearest={lat:Math.max(c.south,Math.min(observer.lat,c.north)),lon:Math.max(c.west,Math.min(observer.lon,c.east))};
+  const distance=distanceKm(observer,nearest);
+  rain.push({bearing:bearingDeg(observer,p),distance,rate:c.rate,overhead:distance===0});
+ }
+ cached={lat:observer.lat,lon:observer.lon,rain};directionCache.set(frame,cached);
+ }
+ const electric=[];
+ for(const p of flashes??[])if(finite(p.lat)&&finite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180)electric.push({bearing:relativeBearing(bearingDeg(observer,p),heading),distance:distanceKm(observer,p)});
+ return {rain:cached.rain,electric,heading};
+}
+export class StormPerspective{
+ constructor(canvas){
+  this.canvas=canvas;this.ctx=canvas.getContext('2d');if(!this.ctx)throw Error('Canvas unavailable');
+  this.scene=null;this.yaw=-.48;this.pitch=.66;this.zoom=1;this.frameRequest=null;
+  let drag=null;const queue=()=>{if(this.frameRequest===null)this.frameRequest=requestAnimationFrame(()=>{this.frameRequest=null;this.draw()})};
+  canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)});
+  canvas.addEventListener('pointermove',e=>{if(!drag)return;this.yaw+=(e.clientX-drag[0])*.009;this.pitch=Math.max(.12,Math.min(Math.PI/2,this.pitch+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];queue()});
+  const end=()=>drag=null;canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+  canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom*=Math.exp(-e.deltaY*.001);queue()},{passive:false});
+  canvas.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')this.yaw-=.15;else if(e.key==='ArrowRight')this.yaw+=.15;else if(e.key==='ArrowUp')this.pitch=Math.min(Math.PI/2,this.pitch+.1);else if(e.key==='ArrowDown')this.pitch=Math.max(.12,this.pitch-.1);else if(e.key==='+')this.zoom*=1.15;else if(e.key==='-')this.zoom/=1.15;else return;e.preventDefault();queue()});
+  window.addEventListener('resize',queue);
+ }
+ set(scene){this.scene=scene;this.draw()}
+ reset(){this.yaw=-.48;this.pitch=.66;this.zoom=1;this.draw()}
+ plan(){this.yaw=0;this.pitch=Math.PI/2;this.zoom=1;this.draw()}
+ draw(){
+  const c=this.canvas,ctx=this.ctx,dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(c.clientWidth*dpr)),h=Math.max(1,Math.round(c.clientHeight*dpr));
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}ctx.fillStyle='#0a121b';ctx.fillRect(0,0,w,h);
+  const s=this.scene;if(!s)return;
+  const cos=Math.cos(this.yaw),sin=Math.sin(this.yaw),sp=Math.sin(this.pitch),cp=Math.cos(this.pitch),unit=Math.min(w,h)/(s.extent*1.62)*this.zoom;
+  const project=(x,y,z=0)=>{const X=cos*x+sin*y,Y=-sin*x+cos*y;return [w*.5+X*unit,h*.57-(sp*Y+cp*z)*unit,Y]};
+  const poly=(points,fill,stroke)=>{ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(const p of points.slice(1))ctx.lineTo(p[0],p[1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}};
+  const line=(a,b,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};
+  const footprint=(x0,x1,y0,y1,z)=>[project(x0,y0,z),project(x1,y0,z),project(x1,y1,z),project(x0,y1,z)];
+  poly(footprint(s.x0,s.x1,s.y0,s.y1,0),'#14232c','#667b8c');
+  ctx.lineWidth=Math.max(1,dpr*.75);
+  // Geographic reference grid, equal-distance intervals; no resampling of precipitation.
+  const gridStep=s.extent/8;
+  for(let x=Math.ceil(s.x0/gridStep)*gridStep;x<s.x1;x+=gridStep)line(project(x,s.y0),project(x,s.y1),'#2a3e4b');
+  for(let y=Math.ceil(s.y0/gridStep)*gridStep;y<s.y1;y+=gridStep)line(project(s.x0,y),project(s.x1,y),'#2a3e4b');
+  const sorted=s.cells.map(c=>({c,depth:-sin*(c.x0+c.x1)/2+cos*(c.y0+c.y1)/2})).sort((a,b)=>b.depth-a.depth);
+  for(const {c:r} of sorted){
+   const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=footprint(r.x0,r.x1,r.y0,r.y1,r.z);
+   if(r.z>0&&cp>1e-5){ctx.globalAlpha=.45;for(let i=0;i<4;i++){const j=(i+1)%4;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
+   poly(top,r.color);
+  }
+  // GLM marks are detections at recorded horizontal coordinates, never lightning bolt altitude or impact locations.
+  ctx.lineWidth=1.4*dpr;
+  for(const f of s.flashes){const p=project(f.x,f.y,0),r=3.2*dpr;ctx.strokeStyle='#fff1a3';ctx.beginPath();ctx.moveTo(p[0]-r,p[1]);ctx.lineTo(p[0]+r,p[1]);ctx.moveTo(p[0],p[1]-r);ctx.lineTo(p[0],p[1]+r);ctx.stroke()}
+  ctx.font=Math.round(12*dpr)+'px system-ui';ctx.textBaseline='middle';
+  for(const p of [...s.sites,...(s.observer?[{...s.observer,label:'GPS'}]:[])]){
+   const q=project(p.x,p.y),r=4*dpr;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#dce7f1';ctx.fillText(p.label,q[0]+r+4*dpr,q[1]-8*dpr);
+  }
+  const origin=project(s.x0,s.y0),north=project(s.x0,s.y0+s.extent*.13);
+  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);
+ }
+}
+export function drawStormCompass(canvas,result,scale){
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.fillStyle='#101417';ctx.fillRect(0,0,w,h);if(!result)return;
+ const x=b=>(b+180)/360*w, mid=h*.66;
+ ctx.strokeStyle='#617789';ctx.beginPath();ctx.moveTo(0,mid);ctx.lineTo(w,mid);ctx.stroke();
+ const bins=new Float32Array(w);for(const r of result.rain){const col=Math.max(0,Math.min(w-1,Math.floor(x(relativeBearing(r.bearing,result.heading)))));bins[col]=Math.max(bins[col],r.rate)}
+ for(let col=0;col<w;col++){const rate=bins[col];if(rate===0)continue;const t=scale>0?Math.log1p(rate)/Math.log1p(scale):0;ctx.strokeStyle=rainColor(rate,scale);ctx.beginPath();ctx.moveTo(col,mid);ctx.lineTo(col,mid-t*h*.52);ctx.stroke()}
+ for(const f of result.electric){ctx.fillStyle='#fff1a3';ctx.fillRect(x(f.bearing)-1,mid+4,2,9)}
+ ctx.fillStyle='#edf2f6';ctx.textAlign='center';ctx.font='12px system-ui';for(const a of [-180,-90,0,90,180]){ctx.fillText(a===0?'0°':a+'°',Math.max(22,Math.min(w-22,x(a))),h-5)}ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(w/2,0);ctx.lineTo(w/2,mid);ctx.stroke();
+}
