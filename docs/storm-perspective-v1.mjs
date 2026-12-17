@@ -59,8 +59,13 @@ export class StormPerspective{
   const c=this.canvas,ctx=this.ctx,dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(c.clientWidth*dpr)),h=Math.max(1,Math.round(c.clientHeight*dpr));
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}ctx.fillStyle='#0a121b';ctx.fillRect(0,0,w,h);
   const s=this.scene;if(!s)return;
-  const cos=Math.cos(this.yaw),sin=Math.sin(this.yaw),sp=Math.sin(this.pitch),cp=Math.cos(this.pitch),unit=Math.min(w,h)/(s.extent*1.62)*this.zoom;
-  const project=(x,y,z=0)=>{const X=cos*x+sin*y,Y=-sin*x+cos*y;return [w*.5+X*unit,h*.57-(sp*Y+cp*z)*unit,Y]};
+  const cos=Math.cos(this.yaw),sin=Math.sin(this.yaw),sp=Math.sin(this.pitch),cp=Math.cos(this.pitch);
+  const rotate=(x,y,z=0)=>{const X=cos*x+sin*y,Y=-sin*x+cos*y;return [X,sp*Y+cp*z,Y]};
+  const corners=[],zMax=s.max>0?s.extent*.25*Math.log1p(s.max)/Math.log1p(s.colorMax):0;
+  for(const x of [s.x0,s.x1])for(const y of [s.y0,s.y1])for(const z of [0,zMax])corners.push(rotate(x,y,z));
+  const minX=Math.min(...corners.map(p=>p[0])),maxX=Math.max(...corners.map(p=>p[0])),minY=Math.min(...corners.map(p=>p[1])),maxY=Math.max(...corners.map(p=>p[1]));
+  const unit=Math.min(w*.87/(maxX-minX||1),h*.82/(maxY-minY||1))*this.zoom,centerX=(maxX+minX)/2,centerY=(maxY+minY)/2;
+  const project=(x,y,z=0)=>{const [X,Y,D]=rotate(x,y,z);return [w*.5+(X-centerX)*unit,h*.5-(Y-centerY)*unit,D]};
   const poly=(points,fill,stroke)=>{ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(const p of points.slice(1))ctx.lineTo(p[0],p[1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}};
   const line=(a,b,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};
   const footprint=(x0,x1,y0,y1,z)=>[project(x0,y0,z),project(x1,y0,z),project(x1,y1,z),project(x0,y1,z)];
@@ -80,8 +85,15 @@ export class StormPerspective{
   ctx.lineWidth=1.4*dpr;
   for(const f of s.flashes){const p=project(f.x,f.y,0),r=3.2*dpr;ctx.strokeStyle='#fff1a3';ctx.beginPath();ctx.moveTo(p[0]-r,p[1]);ctx.lineTo(p[0]+r,p[1]);ctx.moveTo(p[0],p[1]-r);ctx.lineTo(p[0],p[1]+r);ctx.stroke()}
   ctx.font=Math.round(12*dpr)+'px system-ui';ctx.textBaseline='middle';
-  for(const p of [...s.sites,...(s.observer?[{...s.observer,label:'GPS'}]:[])]){
-   const q=project(p.x,p.y),r=4*dpr;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#dce7f1';ctx.fillText(p.label,q[0]+r+4*dpr,q[1]-8*dpr);
+  const pins=[...s.sites,...(s.observer?[{...s.observer,label:'GPS'}]:[])].map(p=>({...p,q:project(p.x,p.y)})).sort((a,b)=>a.q[1]-b.q[1]);
+  const occupied=[];
+  for(const p of pins){
+   const q=p.q,r=4*dpr;if(q[0]<0||q[0]>w||q[1]<0||q[1]>h)continue;
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fill();
+   const tw=ctx.measureText(p.label).width+12*dpr,th=19*dpr,x=Math.max(5*dpr,Math.min(w-tw-5*dpr,q[0]+16*dpr));let y=Math.max(th/2+4*dpr,Math.min(h-th/2-4*dpr,q[1]-12*dpr));
+   for(let k=0;k<occupied.length;k++){const a=occupied[k];if(x<a.x+a.w&&x+tw>a.x&&Math.abs(y-a.y)<(th+a.h)/2+3*dpr)y=a.y+(th+a.h)/2+3*dpr}
+   if(y>h-th/2-4*dpr){y=h-th/2-4*dpr;while(occupied.some(a=>x<a.x+a.w&&x+tw>a.x&&Math.abs(y-a.y)<(th+a.h)/2+3*dpr)&&y>th/2)y-=th+3*dpr}
+   occupied.push({x,y,w:tw,h:th});line(q,[x,y],'#dce7f1');ctx.fillStyle='#101417ee';ctx.fillRect(x,y-th/2,tw,th);ctx.fillStyle='#dce7f1';ctx.fillText(p.label,x+6*dpr,y);
   }
   const origin=project(s.x0,s.y0),north=project(s.x0,s.y0+s.extent*.13);
   line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);
