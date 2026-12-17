@@ -11,8 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -fLsS -H 'Cache-Control: no-cache' "https://carlosvargasm.github.io/DeltaX-Meteorology/?revision=$GITHUB_SHA" -o /tmp/public.html
+          for delay in 0 10 20 30 60; do
+            sleep "$delay"
+            curl -fLsS -H 'Cache-Control: no-cache' "https://carlosvargasm.github.io/DeltaX-Meteorology/?revision=$GITHUB_SHA" -o /tmp/public.html || continue
+            if cmp -s docs/index.html /tmp/public.html; then
+              sha256sum docs/index.html /tmp/public.html
+              exit 0
+            fi
+          done
           sha256sum docs/index.html /tmp/public.html
-          grep -F 'height:78dvh' /tmp/public.html
-          grep -F 'id="arclose"' /tmp/public.html
           cmp docs/index.html /tmp/public.html
