@@ -50,9 +50,13 @@ export class StormPerspective{
   const end=e=>{pointers.delete(e.pointerId);pinch=null;drag=pointers.size===1?[...pointers.values()][0]:null;};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
   canvas.addEventListener('wheel',e=>{e.preventDefault();this.zoom*=Math.exp(-e.deltaY*.001);queue()},{passive:false});
   canvas.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')this.yaw-=.15;else if(e.key==='ArrowRight')this.yaw+=.15;else if(e.key==='ArrowUp')this.pitch=Math.min(Math.PI/2,this.pitch+.1);else if(e.key==='ArrowDown')this.pitch=Math.max(.12,this.pitch-.1);else if(e.key==='+')this.zoom*=1.15;else if(e.key==='-')this.zoom/=1.15;else return;e.preventDefault();queue()});
+  let tap=null;
+  canvas.addEventListener('pointerdown',e=>{tap=pointers.size===1?[e.clientX,e.clientY]:null});
+  canvas.addEventListener('pointermove',e=>{if(tap&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])>6)tap=null});
+  canvas.addEventListener('pointerup',e=>{if(!tap)return;tap=null;const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*canvas.width/rect.width,y=(e.clientY-rect.top)*canvas.height/rect.height;const inside=p=>{let hit=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit};const hit=[...(this.hitSurfaces||[])].reverse().find(r=>inside(r.top));this.selectedRate=hit?hit.rate:null;queue()});
   window.addEventListener('resize',queue);
  }
- set(scene){this.scene=scene;this.draw()}
+ set(scene){this.scene=scene;this.selectedRate=null;this.hitSurfaces=[];this.draw()}
  reset(){this.yaw=-.48;this.pitch=.66;this.zoom=1;this.draw()}
  plan(){this.yaw=0;this.pitch=Math.PI/2;this.zoom=1;this.draw()}
  draw(){
@@ -82,11 +86,12 @@ export class StormPerspective{
   const edges=new Map(),edgeKey=(a,b)=>[a,b].sort().join('|');
   const cellKeys=r=>[key(r.x0,r.y0),key(r.x1,r.y0),key(r.x1,r.y1),key(r.x0,r.y1)];
   for(const r of s.cells){if(!(r.rate>0))continue;const k=cellKeys(r);for(let i=0;i<4;i++){const e=edgeKey(k[i],k[(i+1)%4]);edges.set(e,(edges.get(e)||0)+1)}}
+  this.hitSurfaces=[];
   const sorted=s.cells.map(c=>({c,depth:-sin*(c.x0+c.x1)/2+cos*(c.y0+c.y1)/2})).sort((a,b)=>b.depth-a.depth);
   for(const {c:r} of sorted){
    const base=footprint(r.x0,r.x1,r.y0,r.y1,0),top=[vertex(r.x0,r.y0,r),vertex(r.x1,r.y0,r),vertex(r.x1,r.y1,r),vertex(r.x0,r.y1,r)];
    if(r.z>0&&cp>1e-5){ctx.globalAlpha=.32;for(let i=0;i<4;i++){const j=(i+1)%4,k=cellKeys(r);if(edges.get(edgeKey(k[i],k[j]))>1)continue;if(base[i][2]+base[j][2]>(base[(i+2)%4][2]+base[(i+3)%4][2]))continue;poly([base[i],base[j],top[j],top[i]],r.color)}ctx.globalAlpha=1}
-   ctx.globalAlpha=r.rate===null?.35:.78;poly(top,r.color);ctx.globalAlpha=1;
+   ctx.globalAlpha=r.rate===null?.35:.78;poly(top,r.color);ctx.globalAlpha=1;if(r.rate!==null)this.hitSurfaces.push({top,rate:r.rate});
   }
   // GLM marks are detections at recorded horizontal coordinates, never lightning bolt altitude or impact locations.
   ctx.lineWidth=1.4*dpr;
@@ -103,7 +108,7 @@ export class StormPerspective{
    occupied.push({x,y,w:tw,h:th});line(q,[x,y],'#dce7f1');ctx.fillStyle='#101417ee';ctx.fillRect(x,y-th/2,tw,th);ctx.fillStyle='#dce7f1';ctx.fillText(p.label,x+6*dpr,y);
   }
   const origin=project(s.x0,s.y0),north=project(s.x0,s.y0+s.extent*.13);
-  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);
+  line(origin,north,'#f3ce68');ctx.fillStyle='#f3ce68';ctx.fillText('N',north[0]+4*dpr,north[1]);ctx.fillStyle='#98a9b9';ctx.fillText(Math.round(gridStep)+' km / grid',14*dpr,h-15*dpr);if(Number.isFinite(this.selectedRate)){const label=this.selectedRate.toLocaleString(undefined,{maximumFractionDigits:2})+' mm/h';const tw=ctx.measureText(label).width+24*dpr;ctx.fillStyle='#20252aee';ctx.fillRect(w/2-tw/2,12*dpr,tw,30*dpr);ctx.fillStyle='#fff';ctx.fillText(label,w/2-tw/2+12*dpr,27*dpr);}
  }
 }
 export function drawStormCompass(canvas,result,scale){
