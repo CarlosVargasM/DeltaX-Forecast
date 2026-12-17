@@ -1,0 +1,40 @@
+name: Verify real historical storm replay
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/real-historical-storm-replay.yml
+      - index.html
+      - docs/index.html
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check actual archived rainfall, lightning and wind at peak
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {framesFor,stats} from './precipitation.mjs';
+          import {meshTerrain} from './terrain-rain.mjs';
+          const root='https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/';
+          const base=root+'meteorology/events/2026-09-27/';
+          const get=async u=>{const r=await fetch(u);assert(r.ok,`HTTP ${r.status}: ${u}`);return r.json()};
+          const [event,light,stations,dem]=await Promise.all([get(base+'index.json'),get(base+'lightning-index.json'),get(base+'stations.json'),get(root+'dem.json')]);
+          const all=event.hours.flatMap(h=>h.frames.map(f=>({...f,path:h.path,lightningPath:h.path.replace('rain/','lightning/')})));
+          assert.equal(all.length,event.frames);assert.equal(event.hours.length,24);assert.equal(light.hours.length,24);
+          const peak=all.reduce((a,b)=>b.statistics.max_mm_h>a.statistics.max_mm_h?b:a);
+          const [r,l]=await Promise.all([get(base+peak.path),get(base+peak.lightningPath)]);
+          const f=framesFor(r,'PA').find(f=>f.time===peak.time);
+          assert(f);assert.equal(stats(f).max,peak.statistics.max_mm_h);
+          const flashes=l.files.flatMap(x=>x.flashes).filter(x=>Date.parse(x.time)>=Date.parse(f.time)&&Date.parse(x.time)<Date.parse(f.time_end)+1000);
+          assert(flashes.length>0);assert(stations.records.length>0);assert(light.decoded>0&&light.flashes>0);
+          console.log(JSON.stringify({rainFrames:all.length,flashTotal:light.flashes,peak:f.time,peakRate:stats(f).max,flashesAtPeak:flashes.length,stationReports:stations.records.length}));
+          for(const site of ['PA-ANCON-01','PA-PNM-01','PA-BIOMUSEO-01']){const m=meshTerrain(dem,site,f);assert(m?.faces>0&&m.valid>0);console.log(JSON.stringify({site,faces:m.faces,rate:m.maxRate,valid:m.valid}))}
+          JS
