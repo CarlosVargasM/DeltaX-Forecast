@@ -1,0 +1,34 @@
+name: New terrain browser test
+on:
+  push:
+    paths: ['.github/workflows/new-terrain-check.yml','docs/meteorology-new/**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install playwright
+      - run: npx playwright install --with-deps chromium
+      - run: python -m http.server 8000 --directory docs &
+      - run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          const p=await b.newPage({viewport:{width:390,height:844}});
+          p.on('pageerror',console.error);
+          await p.goto('http://localhost:8000/meteorology-new/');
+          await p.waitForFunction(()=>document.querySelector('#controls').children.length===3,{},{timeout:120000});
+          for(const name of ['Cerro Ancón','Parque Metropolitano','BioMuseo y Parque']){
+            await p.getByRole('button',{name,exact:true}).click();
+            const status=await p.locator('#status').innerText();
+            console.log(status);
+            if(!/\d+ puntos/.test(status))throw Error(status);
+            await p.screenshot({path:name+'.png'});
+          }
+          await b.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terrain-screenshots
+          path: '*.png'
