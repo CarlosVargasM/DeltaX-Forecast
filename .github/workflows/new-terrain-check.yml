@@ -23,7 +23,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
           const {components,matchStorms,selectedComponent,linearArrival}=await import('./docs/meteorology-new/storm-tracks-v1.mjs');
-          const {cameraAxis,guidance}=await import('./docs/meteorology-new/camera-axis-v1.mjs');
+          const {cameraAxis,guidance,landmarkYaw,landmarkPose}=await import('./docs/meteorology-new/camera-axis-v1.mjs');
           const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
           let a=cameraAxis({absolute:true,alpha:0,beta:90,gamma:0});near(a.heading,0);near(a.elevation,0);
           a=cameraAxis({absolute:true,alpha:90,beta:90,gamma:0});near(a.heading,270);near(a.elevation,0);
@@ -31,6 +31,13 @@ jobs:
           assert.equal(cameraAxis({alpha:0,beta:90,gamma:0}).heading,null);
           assert.equal(cameraAxis({webkitCompassHeading:12,webkitCompassAccuracy:5}).source,'platform_compass');
           assert.equal(guidance(350,10).delta,20);
+          assert.equal(cameraAxis({alpha:0,beta:90,gamma:0,webkitCompassHeading:-1,webkitCompassAccuracy:2}).source,'relative_only');
+          const relative={alpha:45,beta:90,gamma:0,absolute:false};
+          const offset=landmarkYaw(relative,120);near(cameraAxis(landmarkPose(relative,offset)).heading,120);
+          near(cameraAxis(landmarkPose({...relative,alpha:75},offset)).heading,90);
+          assert.equal(landmarkYaw({alpha:0,beta:180,gamma:0,absolute:false},120),null);
+          assert.equal(landmarkYaw({...relative,absolute:true},120),null);
+          console.log('Landmark anchor yaw, tilt continuity, invalid compass and zenith verified');
           const {readFileSync}=await import('node:fs');
           const cartography=JSON.parse(readFileSync('./docs/meteorology-new/panama-basemap.json','utf8'));
           assert(cartography.land.some(c=>c.iso==='PAN'));assert(cartography.places.length>20);assert(cartography.lines.length>0);
@@ -82,11 +89,11 @@ jobs:
           console.log(JSON.stringify({live:live.length,history:hist.length,peak:peak.time,flashes:flashes.flashes.length,decoded:flashes.decoded,directionalCells:r.rain.length}));
           JS
       - run: npm install playwright
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: python -m http.server 8000 --directory docs &
       - run: |
           node --input-type=module <<'JS'
-          import {chromium} from 'playwright';
+          import {chromium,webkit,devices} from 'playwright';
           import assert from 'node:assert/strict';
           const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
           const p=await b.newPage({viewport:{width:390,height:844},geolocation:{latitude:9,longitude:-79.55,accuracy:5}});
@@ -155,6 +162,26 @@ jobs:
           await p.locator('#opticalToggle').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'panorama');
           await p.locator('#opticalToggle').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'calibrated');
           await p.locator('#camera').click();assert(await p.evaluate(()=>document.querySelector('#video').srcObject===null));
+          // Safari-style relative-only stream: choose a fixed map point, reopen camera,
+          // align its center and calibrate with a second relative observation.
+          const relativeEvent=async(alpha,beta=90)=>p.evaluate(({alpha,beta})=>{const e=new Event('deviceorientation');Object.defineProperties(e,{alpha:{value:alpha},beta:{value:beta},gamma:{value:0},absolute:{value:false},webkitCompassHeading:{value:210},webkitCompassAccuracy:{value:8}});window.dispatchEvent(e)},{alpha,beta});
+          await p.locator('#camera').click();
+          await p.waitForFunction(()=>document.querySelector('#video').srcObject&&document.querySelector('#video').readyState>=2);
+          await relativeEvent(45);await p.waitForFunction(()=>document.querySelector('#arinfo').textContent.includes('Brújula magnética'));
+          await p.locator('#referenceAnchor').click();await p.waitForFunction(()=>!document.querySelector('#landmarkHelp').hidden);
+          const land=await p.locator('#radar').boundingBox();await p.mouse.click(land.x+land.width*.75,land.y+land.height*.5);
+          await p.waitForFunction(()=>!document.querySelector('#arPane').hidden);
+          await p.locator('#camera').click();await p.waitForFunction(()=>document.querySelector('#video').srcObject&&document.querySelector('#video').readyState>=2);
+          await relativeEvent(45);await p.waitForFunction(()=>!document.querySelector('#referenceAnchor').disabled);
+          await p.locator('#referenceAnchor').click();
+          await p.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='calibrating'&&document.querySelector('#arinfo').textContent.includes('Rumbo anclado a referencia de mapa'));
+          await relativeEvent(60);
+          const relativeTap=await p.evaluate(()=>{const b=document.querySelector('#skyCanvas').getBoundingClientRect();return {x:b.left+b.width/2+b.width*1.2*Math.tan(15*Math.PI/180),y:b.top+b.height/2}});
+          await p.mouse.click(relativeTap.x,relativeTap.y);
+          await p.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='calibrated');
+          await p.screenshot({path:'relative-landmark-camera.png'});
+          await p.locator('#camera').click();
+          assert(await p.evaluate(()=>document.querySelector('#video').srcObject===null));
           await p.locator('#map').click();await p.locator('#forecast').click();
           await p.waitForFunction(()=>document.querySelector('#flashStatus').textContent.includes('GFS 0,25°')&&Number(document.querySelector('#timeline').max)===208&&!document.querySelector('#maximum').textContent.includes('—'),{},{timeout:120000});
           await p.screenshot({path:'forecast.png'});
@@ -171,6 +198,21 @@ jobs:
           await sp.screenshot({path:'virtual-no-webgl.png'});
           console.log('Software virtual relief: '+await sp.locator('#virtualCanvas').getAttribute('data-visible-polygons')+' visible polygons');
           await software.close();
+          // Actual WebKit engine, iPhone viewport and touch characteristics (no physical phone).
+          const safari=await webkit.launch();
+          const ip=await safari.newPage({...devices['iPhone 13']});
+          const webkitErrors=[];ip.on('pageerror',e=>webkitErrors.push(e.message));
+          await ip.goto('http://localhost:8000/meteorology-new/');
+          await ip.waitForFunction(()=>Number(document.querySelector('#timeline').max)>0,{},{timeout:120000});
+          await ip.locator('#history').click();
+          await ip.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent),{},{timeout:120000});
+          await ip.locator('#ar').click();await ip.locator('#demo').click();
+          await ip.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='virtual'&&Number(document.querySelector('#virtualCanvas').dataset.faces)>0,{},{timeout:60000});
+          await ip.locator('#tiltUp').click();assert((await ip.locator('#arinfo').innerText()).includes('Elevación virtual 15°'));
+          await ip.screenshot({path:'webkit-iphone-virtual.png'});
+          assert.deepEqual(webkitErrors,[]);assert.equal(await ip.evaluate(()=>document.documentElement.scrollHeight<=innerHeight),true);
+          console.log('WebKit iPhone viewport: historical virtual RA and tilt verified');
+          await safari.close();
           JS
       - uses: actions/upload-artifact@v4
         if: always()
