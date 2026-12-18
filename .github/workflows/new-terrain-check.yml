@@ -21,7 +21,7 @@ jobs:
           node --check docs/meteorology-new/virtual-park-v1.mjs
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
+          import {BASE,EVENT,read,entries,historicalPeriod,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
           const {components,matchStorms,selectedComponent,linearArrival}=await import('./docs/meteorology-new/storm-tracks-v1.mjs');
           const {cameraAxis,guidance,landmarkYaw,landmarkPose}=await import('./docs/meteorology-new/camera-axis-v1.mjs');
           const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
@@ -42,6 +42,12 @@ jobs:
           const cartography=JSON.parse(readFileSync('./docs/meteorology-new/panama-basemap.json','utf8'));
           assert(cartography.land.some(c=>c.iso==='PAN'));assert(cartography.places.length>20);assert(cartography.lines.length>0);
           console.log(JSON.stringify({cameraAxes:'validated',countries:cartography.land.length,cities:cartography.places.length}));
+          // Synthetic unit fixture checks date routing and gaps, never published as weather.
+          const periods=await historicalPeriod('october',async path=>{const day=path.split('/')[1];if(day==='2026-10-02')throw Error('HTTP 404');return {country:'PA',local_date:day,hours:[{path:'rain/'+day.replaceAll('-','')+'05.json',frames:[{time:day+'T05:00:00Z',statistics:{max_mm_h:1}},{time:'2026-09-27T05:00:00Z',statistics:{max_mm_h:99}}]}]}});
+          assert.equal(periods.expected,720);assert.equal(periods.available,4);assert.equal(periods.days[1].frames,0);assert(periods.rows.every(f=>f.path.startsWith('events/'+f.time.slice(0,10)+'/')));
+          assert(periods.rows.every(f=>f.glmpath.includes('/lightning/')));
+          const absent=await historicalPeriod('october',async()=>{throw Error('HTTP 404')});assert.equal(absent.available,0);assert.equal(absent.expected,720);
+          console.log('October period routing and explicit coverage gaps validated');
           const lm=await read('precipitation-index.json'), live=entries(lm,'live');assert(live.length>1);
           const fm=await read('forecast-index.json'), forecast=entries(fm,'forecast');assert.equal(forecast.length,209);const ff=getFrame(await read(forecast[0].path),forecast[0]);assert.equal(ff.kind,'forecast');assert.equal(ff.grid.packed.length,325);const hm=await read(EVENT+'index.json'),hist=entries(hm,'historical');
           assert.equal(hist.length,hm.frames);const peak=hist.reduce((a,b)=>b.statistics.max_mm_h>a.statistics.max_mm_h?b:a);
@@ -108,6 +114,15 @@ jobs:
           await p.screenshot({path:'zoom.png'});
           await p.locator('#zoomReset').click();assert.notEqual(await p.locator('#radar').evaluate(c=>c.toDataURL()),'');
           await p.locator('#history').click();
+          await p.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent)&&/118/.test(document.querySelector('#flashStatus').textContent),{},{timeout:120000});
+          // A deliberately unavailable October archive must never display the September scene.
+          const unavailableOctober=/\/events\/2026-10-0[1-5]\/index\.json$/;
+          await p.route(unavailableOctober,route=>route.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:'not published'}));
+          await p.locator('#historyPeriod').selectOption('october');
+          await p.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('0/720')&&document.querySelector('#maximum').textContent.includes('—'));
+          assert(await p.locator('#timeline').isDisabled());assert((await p.locator('#notice').innerText()).includes('No hay observaciones'));
+          await p.screenshot({path:'october-unavailable.png'});await p.unroute(unavailableOctober);
+          await p.locator('#historyPeriod').selectOption('2026-09-27');
           await p.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent)&&/118/.test(document.querySelector('#flashStatus').textContent),{},{timeout:120000});
           assert((await p.locator('#trackInfo').innerText()).includes('Núcleo seleccionado'));await p.screenshot({path:'historical.png'});
           await p.locator('#terrain').click();

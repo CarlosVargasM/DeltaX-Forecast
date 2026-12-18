@@ -3,9 +3,24 @@ import {distanceKm,bearingDeg,relativeBearing} from '../meteorology.mjs';
 export const BASE='https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/meteorology/';
 export const EVENT='events/2026-09-27/';
 export async function read(path,{fresh=false}={}){const r=await fetch(path.startsWith('https://')?path:BASE+path,{cache:fresh?'no-store':'default'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
-export function entries(m,mode){
- const out=mode==='historical'?(m.hours??[]).flatMap(h=>(h.frames??[]).map(f=>({...f,path:EVENT+h.path,glmpath:EVENT+h.path.replace('rain/','lightning/')}))):mode==='forecast'?(m.frames??[]): (m.frames??[]).map(f=>({...f,glmpath:'live-glm/lightning/'+f.time.replace(/[-:]/g,'').slice(0,8)+f.time.slice(11,13)+'.json'}));
+export function entries(m,mode,event=EVENT){
+ const out=mode==='historical'?(m.hours??[]).flatMap(h=>(h.frames??[]).map(f=>({...f,path:event+h.path,glmpath:event+h.path.replace('rain/','lightning/')}))):mode==='forecast'?(m.frames??[]): (m.frames??[]).map(f=>({...f,glmpath:'live-glm/lightning/'+f.time.replace(/[-:]/g,'').slice(0,8)+f.time.slice(11,13)+'.json'}));
  return out.filter(f=>Number.isFinite(Date.parse(f.time))&&typeof f.path==='string').sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
+}
+export const OCTOBER_DATES=Object.freeze(['2026-10-01','2026-10-02','2026-10-03','2026-10-04','2026-10-05']);
+export const HISTORICAL_PERIODS=Object.freeze({'2026-09-27':['2026-09-27'],'october':OCTOBER_DATES,...Object.fromEntries(OCTOBER_DATES.map(d=>[d,[d]]))});
+export async function historicalPeriod(id,loader=read){
+ const days=HISTORICAL_PERIODS[id];if(!days)throw Error('Unknown historical period');
+ const result=await Promise.all(days.map(async day=>{
+   const event='events/'+day+'/';
+   try{const m=await loader(event+'index.json',{fresh:id!=='2026-09-27'});if(m.local_date!==day||m.country!=='PA')throw Error('Wrong day/country in archive');
+     const a=Date.parse(day+'T05:00:00Z'),b=a+86400000;
+     const frames=entries(m,'historical',event).filter(f=>Date.parse(f.time)>=a&&Date.parse(f.time)<b);
+     return {day,frames,error:null,checked:m.hours_checked??m.hours?.length??null};
+   }catch(e){return {day,frames:[],error:e.message,checked:null}}
+ }));
+ const rows=[...new Map(result.flatMap(r=>r.frames).map(f=>[f.time,f])).values()].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
+ return {rows,days:result.map(r=>({day:r.day,frames:r.frames.length,error:r.error,checked:r.checked})),expected:days.length*144,available:rows.length};
 }
 export function getFrame(payload,entry){const f=Array.isArray(payload?.frames)?payload.frames.find(f=>f.time===entry.time):payload?.time===entry.time?payload:null;return validFrame(f)?f:null}
 function keyStart(key){const m=key?.match(/_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})/);if(!m)return NaN;return Date.UTC(+m[1],0,+m[2],+m[3],+m[4],+m[5])}
