@@ -67,7 +67,7 @@ jobs:
           const peakBearing=angular.segments.reduce((a,b)=>b.rate>a.rate?b:a);const br=bearingRain(angular,(peakBearing.start+peakBearing.end)/2);
           assert.equal(br.maximum.cell.rate,peakBearing.rate);
           console.log(JSON.stringify({opticalFocalPx:fit.f,residualPx:fit.residualPx,segments:angular.segments.length,peakBearingRate:br.maximum.cell.rate}));
-          const {virtualPark,virtualPose,virtualFocal,VIRTUAL_EYE_METRES}=await import('./docs/meteorology-new/virtual-park-v1.mjs');
+          const {virtualPark,virtualPose,virtualFocal,VIRTUAL_EYE_METRES,softwarePolygons}=await import('./docs/meteorology-new/virtual-park-v1.mjs');
           const {terrainPoints}=await import('./docs/terrain-rain.mjs');
           const rel=await read('https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/dem.json');
           const records=[];
@@ -75,7 +75,7 @@ jobs:
             const park=virtualPark(rel,id),pts=terrainPoints(rel,id);assert(park);assert.equal(park.mesh.records,pts.length);assert(park.mesh.faces>0);
             const ground=pts.find(p=>p.lat===park.observer.lat&&p.lon===park.observer.lon&&p.z===park.groundElevation);assert(ground);
             near(park.eye[2]*park.mesh.scale+(park.mesh.minZ+park.mesh.maxZ)/2-park.groundElevation,VIRTUAL_EYE_METRES);assert(park.far>park.near);
-            records.push({id,samples:park.mesh.records,faces:park.mesh.faces,observer:park.observer,groundElevation:park.groundElevation});
+            const polygons=softwarePolygons(park,cameraBasis(virtualPose(0,0)),390,560,virtualFocal(390));assert(polygons.length>0);assert(polygons.every(p=>p.xy.flat().every(Number.isFinite)));records.push({id,visiblePolygons:polygons.length,samples:park.mesh.records,faces:park.mesh.faces,observer:park.observer,groundElevation:park.groundElevation});
           }
           const vp=virtualPose(37,42),va=opticalAngles(cameraBasis(vp).forward);near(va.bearing,37);near(va.elevation,42);
           near(2*Math.atan(390/(2*virtualFocal(390)))*180/Math.PI,70);console.log(JSON.stringify({virtualParks:records}));
@@ -114,7 +114,7 @@ jobs:
           await p.waitForFunction(()=>/Rumbo simulado/.test(document.querySelector('#arinfo').textContent),{},{timeout:60000});
           await p.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='virtual'&&Number(document.querySelector('#virtualCanvas').dataset.faces)>0&&Number(document.querySelector('#skyCanvas').dataset.sectors)>0);
           await p.screenshot({path:'virtual-park-horizon.png'});
-          await p.locator('#tiltUp').click();assert((await p.locator('#arinfo').innerText()).includes('Elevación virtual 30°'));
+          await p.locator('#tiltUp').click();assert((await p.locator('#arinfo').innerText()).includes('Elevación virtual 15°'));
           await p.screenshot({path:'virtual-park-upward.png'});await p.locator('#tiltDown').click();
           const parkNames=[];
           for(let i=0;i<3;i++){await p.waitForFunction(()=>Number(document.querySelector('#virtualCanvas').dataset.records)>0);parkNames.push(await p.locator('#demoSite').innerText());await p.screenshot({path:'virtual-park-'+i+'.png'});await p.locator('#demoSite').click()}
@@ -161,6 +161,16 @@ jobs:
           assert.equal(await p.evaluate(()=>document.documentElement.scrollHeight<=innerHeight),true);
           assert.deepEqual(errors,[]);
           await b.close();
+          const software=await chromium.launch({args:['--disable-webgl']});
+          const sp=await software.newPage({viewport:{width:1363,height:936}});
+          await sp.goto('http://localhost:8000/meteorology-new/');
+          await sp.waitForFunction(()=>Number(document.querySelector('#timeline').max)>0,{},{timeout:120000});
+          await sp.locator('#history').click();await sp.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent),{},{timeout:120000});
+          await sp.locator('#ar').click();await sp.locator('#demo').click();
+          await sp.waitForFunction(()=>document.querySelector('#virtualCanvas').dataset.backend==='canvas2d'&&Number(document.querySelector('#virtualCanvas').dataset.visiblePolygons)>0,{},{timeout:60000});
+          await sp.screenshot({path:'virtual-no-webgl.png'});
+          console.log('Software virtual relief: '+await sp.locator('#virtualCanvas').getAttribute('data-visible-polygons')+' visible polygons');
+          await software.close();
           JS
       - uses: actions/upload-artifact@v4
         if: always()

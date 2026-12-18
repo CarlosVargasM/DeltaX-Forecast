@@ -23,7 +23,7 @@ import {fitFocal,cameraBasis,drawCalibration,renderOptical,pickOptical} from './
 import {virtualPark,virtualPose,virtualFocal,renderVirtualPark,VIRTUAL_EYE_METRES,VIRTUAL_FOV} from './virtual-park-v1.mjs';
 const $=id=>document.getElementById(id), tr=(es,en)=>language==='es'?es:en, fmt=n=>Number.isFinite(n)?n.toLocaleString(language==='es'?'es-PA':'en-US',{maximumFractionDigits:1}):'—', local=t=>t?new Date(t).toLocaleString(language==='es'?'es-PA':'en-US',{timeZone:'America/Panama',dateStyle:'short',timeStyle:'short'}):'—';
 const sites={'PA-ANCON-01':['Cerro Ancón','Ancon Hill'],'PA-PNM-01':['Parque Metropolitano','Metropolitan Park'],'PA-BIOMUSEO-01':['BioMuseo y Parque','BioMuseo and Park']};
-let language='es',mode='live',view='map',records=[],index=0,current=null,previous=null,glm=null,dem=null,terrainView=null,site='PA-PNM-01',observer=null,stream=null,heading=null,axis=null,demoHeading=0,demoElevation=15,demoOptical=true,reference='gps',timer=null,loading=false,follow=true,generation=0,showFlashes=true,projection=null,chosenCell=null,lastRefresh=0,refreshSequence=0;
+let language='es',mode='live',view='map',records=[],index=0,current=null,previous=null,glm=null,dem=null,terrainView=null,site='PA-PNM-01',observer=null,stream=null,heading=null,axis=null,demoHeading=0,demoElevation=0,demoOptical=true,reference='gps',timer=null,loading=false,follow=true,generation=0,showFlashes=true,projection=null,chosenCell=null,lastRefresh=0,refreshSequence=0;
 let panoramaScene=null,opticalScene=null,arSelection=null,gpsWatch=null,cameraRequest=0,absolutePose=null,calibration=null,calStep=null,calFirst=null,calError='',opticalEnabled=true;const frameCache=new Map(),historicalGLM=new Map(),parkCenters=new Map();let basemap=null,mapZoom=1,mapCenter=null,mapMoved=false;
 function nameSite(){return sites[site][language==='es'?0:1]}
 function label(id,es,en){$(id).textContent=tr(es,en)}
@@ -92,7 +92,7 @@ function renderAR(){const p=getReference(),r=directions(current,p,showFlashes?gl
  panoramaScene=null;opticalScene=null;
  if(isVirtual){
   const pose=virtualPose(demoHeading,demoElevation),f=virtualFocal(c.clientWidth),relief=renderVirtualPark($('virtualCanvas'),park,pose,f);
-  $('virtualCanvas').dataset.records=String(relief?.records??0);$('virtualCanvas').dataset.faces=String(relief?.faces??0);
+  $('virtualCanvas').dataset.records=String(relief?.records??0);$('virtualCanvas').dataset.faces=String(relief?.faces??0);$('virtualCanvas').dataset.backend=relief?.backend??'unavailable';$('virtualCanvas').dataset.visiblePolygons=String(relief?.visiblePolygons??'');
   if(!relief)$('arDisclaimer').textContent+=' · '+tr('Relieve local no disponible.','Local terrain unavailable.');
   opticalScene=renderOptical(c,{frame:current,observer:p,pose,screenAngle:0,f,flashes:showFlashes?glm?.flashes??[]:[],language,selection:selected});c.dataset.optical='virtual';
  }else if(calStep){drawCalibration(c,calStep,language);c.dataset.optical='calibrating'}
