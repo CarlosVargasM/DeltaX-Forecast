@@ -14,10 +14,24 @@ jobs:
       - run: |
           node --check docs/meteorology-new/observations-v1.mjs
           node --check docs/meteorology-new/storm-tracks-v1.mjs
+          node --check docs/meteorology-new/cartography-v1.mjs
+          node --check docs/meteorology-new/camera-axis-v1.mjs
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
           const {components,matchStorms,selectedComponent,linearArrival}=await import('./docs/meteorology-new/storm-tracks-v1.mjs');
+          const {cameraAxis,guidance}=await import('./docs/meteorology-new/camera-axis-v1.mjs');
+          const near=(a,b)=>assert(Math.abs(a-b)<1e-9);
+          let a=cameraAxis({absolute:true,alpha:0,beta:90,gamma:0});near(a.heading,0);near(a.elevation,0);
+          a=cameraAxis({absolute:true,alpha:90,beta:90,gamma:0});near(a.heading,270);near(a.elevation,0);
+          a=cameraAxis({absolute:true,alpha:0,beta:180,gamma:0});assert.equal(a.heading,null);near(a.elevation,90);
+          assert.equal(cameraAxis({alpha:0,beta:90,gamma:0}).heading,null);
+          assert.equal(cameraAxis({webkitCompassHeading:12,webkitCompassAccuracy:5}).source,'platform_compass');
+          assert.equal(guidance(350,10).delta,20);
+          const {readFileSync}=await import('node:fs');
+          const cartography=JSON.parse(readFileSync('./docs/meteorology-new/panama-basemap.json','utf8'));
+          assert(cartography.land.some(c=>c.iso==='PAN'));assert(cartography.places.length>20);assert(cartography.lines.length>0);
+          console.log(JSON.stringify({cameraAxes:'validated',countries:cartography.land.length,cities:cartography.places.length}));
           const lm=await read('precipitation-index.json'), live=entries(lm,'live');assert(live.length>1);
           const fm=await read('forecast-index.json'), forecast=entries(fm,'forecast');assert.equal(forecast.length,209);const ff=getFrame(await read(forecast[0].path),forecast[0]);assert.equal(ff.kind,'forecast');assert.equal(ff.grid.packed.length,325);const hm=await read(EVENT+'index.json'),hist=entries(hm,'historical');
           assert.equal(hist.length,hm.frames);const peak=hist.reduce((a,b)=>b.statistics.max_mm_h>a.statistics.max_mm_h?b:a);
@@ -39,7 +53,12 @@ jobs:
           const errors=[];p.on('pageerror',e=>errors.push(e.message));
           await p.goto('http://localhost:8000/meteorology-new/');
           await p.waitForFunction(()=>Number(document.querySelector('#timeline').max)>0&&/mm\/h/.test(document.querySelector('#maximum').textContent)&&!document.querySelector('#maximum').textContent.includes('—'),{},{timeout:120000});
+          assert(await p.evaluate(async()=>{const r=await fetch('./panama-basemap.json');return r.ok}));
           await p.screenshot({path:'live.png'});
+          const before=await p.locator('#radar').evaluate(c=>c.toDataURL());
+          await p.locator('#zoomIn').click();assert.notEqual(await p.locator('#radar').evaluate(c=>c.toDataURL()),before);
+          await p.screenshot({path:'zoom.png'});
+          await p.locator('#zoomReset').click();assert.notEqual(await p.locator('#radar').evaluate(c=>c.toDataURL()),'');
           await p.locator('#history').click();
           await p.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent)&&/118/.test(document.querySelector('#flashStatus').textContent),{},{timeout:120000});
           assert((await p.locator('#trackInfo').innerText()).includes('Núcleo seleccionado'));await p.screenshot({path:'historical.png'});
