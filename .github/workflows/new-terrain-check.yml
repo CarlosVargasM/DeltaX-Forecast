@@ -62,7 +62,7 @@ jobs:
           import assert from 'node:assert/strict';
           const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
           const p=await b.newPage({viewport:{width:390,height:844},geolocation:{latitude:9,longitude:-79.55,accuracy:5}});
-          await p.context().grantPermissions(['geolocation','camera'],{origin:'http://localhost:8000'});
+          await p.context().grantPermissions(['geolocation','camera','accelerometer','gyroscope','magnetometer'],{origin:'http://localhost:8000'});
           const errors=[];p.on('pageerror',e=>errors.push(e.message));
           await p.goto('http://localhost:8000/meteorology-new/');
           await p.waitForFunction(()=>Number(document.querySelector('#timeline').max)>0&&/mm\/h/.test(document.querySelector('#maximum').textContent)&&!document.querySelector('#maximum').textContent.includes('—'),{},{timeout:120000});
@@ -95,8 +95,13 @@ jobs:
           await p.locator('#flash').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-flashes'),'0');await p.locator('#flash').click();
           await p.locator('#camera').click();
           await p.waitForFunction(()=>document.querySelector('#video').srcObject&&document.querySelector('#video').readyState>=2);
-          await p.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute',{alpha:0,beta:90,gamma:0,absolute:true})));
-          await p.waitForFunction(()=>Number(document.querySelector('#skyCanvas').dataset.cells)>0&&document.querySelector('#arinfo').textContent.includes('Ubicación GPS'));
+          const state=async()=>p.evaluate(()=>({info:document.querySelector('#arinfo').textContent,notice:document.querySelector('#notice').textContent,cells:document.querySelector('#skyCanvas').dataset.cells,permissionMethod:typeof DeviceOrientationEvent?.requestPermission,video:document.querySelector('#video').readyState}));
+          try {
+            await p.waitForFunction(()=>document.querySelector('#arinfo').textContent.includes('Lluvia local'));
+            // Inject an absolute rear-axis orientation only inside this browser test.
+            await p.evaluate(()=>{const e=new Event('deviceorientationabsolute');Object.defineProperties(e,{alpha:{value:0},beta:{value:90},gamma:{value:0},absolute:{value:true}});window.dispatchEvent(e)});
+            await p.waitForFunction(()=>Number(document.querySelector('#skyCanvas').dataset.cells)>0&&document.querySelector('#arinfo').textContent.includes('Rumbo 0°'));
+          } catch(e){console.log('CAMERA TEST STATE',JSON.stringify(await state()));await p.screenshot({path:'camera-debug.png'});throw e}
           await p.screenshot({path:'camera-sensor-test.png'});
           await p.locator('#camera').click();assert(await p.evaluate(()=>document.querySelector('#video').srcObject===null));
           await p.locator('#map').click();await p.locator('#forecast').click();

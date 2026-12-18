@@ -90,6 +90,8 @@ sky.addEventListener('click',e=>{if(arMoved||!panoramaScene)return;const b=sky.g
 sky.addEventListener('keydown',e=>{if(reference!=='park')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();demoHeading=(demoHeading+(e.key==='ArrowLeft'?345:15))%360;renderAR()}});
 $('camera').onclick=async()=>{reference='gps';arSelection=null;labels();render();if(stream){stopCamera();labels();render();return}
  if(!listening)requestCompass();
+ // Start the location request in the same user gesture, before camera playback completes.
+ if(navigator.geolocation)navigator.geolocation.getCurrentPosition(positionReceived,positionError,{enableHighAccuracy:true});
  const req=++cameraRequest;try{const videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(req!==cameraRequest||view!=='ar'||reference!=='gps'){videoStream.getTracks().forEach(t=>t.stop());return}stream=videoStream;$('video').srcObject=stream;await $('video').play();if(req!==cameraRequest)return;
  if(navigator.geolocation&&gpsWatch===null)gpsWatch=navigator.geolocation.watchPosition(positionReceived,positionError,{enableHighAccuracy:true});
  labels();render()}catch{if(req===cameraRequest){stopCamera();labels();render();setNotice(tr('Cámara no disponible o no autorizada.','Camera unavailable or denied.'))}}};
