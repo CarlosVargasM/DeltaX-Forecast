@@ -109,6 +109,12 @@ jobs:
           await p.waitForFunction(()=>Number(document.querySelector('#timeline').max)>0&&/mm\/h/.test(document.querySelector('#maximum').textContent)&&!document.querySelector('#maximum').textContent.includes('—'),{},{timeout:120000});
           assert(await p.evaluate(async()=>{const r=await fetch('./panama-basemap.json');return r.ok}));
           await p.screenshot({path:'live.png'});
+          // The real archive publishes the source-check time, distinct from the observed interval.
+          const liveInfo=await p.locator('#archiveStatus').innerText();
+          assert(liveInfo.includes('NOAA'));
+          const archiveIndex=await p.evaluate(async()=>await (await fetch('https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/meteorology/precipitation-index.json',{cache:'no-store'})).json());
+          if(archiveIndex.source_check?.checked_at){assert(liveInfo.includes('NOAA consultado hace'));assert(liveInfo.includes('Último listado')||liveInfo.includes('Sin intervalos listados'))}
+          console.log('Live source freshness metadata is visible');
           const before=await p.locator('#radar').evaluate(c=>c.toDataURL());
           await p.locator('#zoomIn').click();assert.notEqual(await p.locator('#radar').evaluate(c=>c.toDataURL()),before);
           await p.screenshot({path:'zoom.png'});
