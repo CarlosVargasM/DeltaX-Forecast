@@ -18,6 +18,7 @@ jobs:
           node --check docs/meteorology-new/camera-axis-v1.mjs
           node --check docs/meteorology-new/rain-panorama-v2.mjs
           node --check docs/meteorology-new/optical-bearing-v1.mjs
+          node --check docs/meteorology-new/virtual-park-v1.mjs
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
@@ -66,6 +67,18 @@ jobs:
           const peakBearing=angular.segments.reduce((a,b)=>b.rate>a.rate?b:a);const br=bearingRain(angular,(peakBearing.start+peakBearing.end)/2);
           assert.equal(br.maximum.cell.rate,peakBearing.rate);
           console.log(JSON.stringify({opticalFocalPx:fit.f,residualPx:fit.residualPx,segments:angular.segments.length,peakBearingRate:br.maximum.cell.rate}));
+          const {virtualPark,virtualPose,virtualFocal,VIRTUAL_EYE_METRES}=await import('./docs/meteorology-new/virtual-park-v1.mjs');
+          const {terrainPoints}=await import('./docs/terrain-rain.mjs');
+          const rel=await read('https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthEngine/shared-satellite-archive/data/dem.json');
+          const records=[];
+          for(const id of ['PA-PNM-01','PA-ANCON-01','PA-BIOMUSEO-01']){
+            const park=virtualPark(rel,id),pts=terrainPoints(rel,id);assert(park);assert.equal(park.mesh.records,pts.length);assert(park.mesh.faces>0);
+            const ground=pts.find(p=>p.lat===park.observer.lat&&p.lon===park.observer.lon&&p.z===park.groundElevation);assert(ground);
+            near(park.eye[2]*park.mesh.scale+(park.mesh.minZ+park.mesh.maxZ)/2-park.groundElevation,VIRTUAL_EYE_METRES);assert(park.far>park.near);
+            records.push({id,samples:park.mesh.records,faces:park.mesh.faces,observer:park.observer,groundElevation:park.groundElevation});
+          }
+          const vp=virtualPose(37,42),va=opticalAngles(cameraBasis(vp).forward);near(va.bearing,37);near(va.elevation,42);
+          near(2*Math.atan(390/(2*virtualFocal(390)))*180/Math.PI,70);console.log(JSON.stringify({virtualParks:records}));
           console.log(JSON.stringify({live:live.length,history:hist.length,peak:peak.time,flashes:flashes.flashes.length,decoded:flashes.decoded,directionalCells:r.rain.length}));
           JS
       - run: npm install playwright
@@ -99,6 +112,13 @@ jobs:
           await p.locator('#ar').click();
           await p.locator('#demo').click();
           await p.waitForFunction(()=>/Rumbo simulado/.test(document.querySelector('#arinfo').textContent),{},{timeout:60000});
+          await p.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='virtual'&&Number(document.querySelector('#virtualCanvas').dataset.faces)>0&&Number(document.querySelector('#skyCanvas').dataset.sectors)>0);
+          await p.screenshot({path:'virtual-park-horizon.png'});
+          await p.locator('#tiltUp').click();assert((await p.locator('#arinfo').innerText()).includes('Elevación virtual 30°'));
+          await p.screenshot({path:'virtual-park-upward.png'});await p.locator('#tiltDown').click();
+          const parkNames=[];
+          for(let i=0;i<3;i++){await p.waitForFunction(()=>Number(document.querySelector('#virtualCanvas').dataset.records)>0);parkNames.push(await p.locator('#demoSite').innerText());await p.screenshot({path:'virtual-park-'+i+'.png'});await p.locator('#demoSite').click()}
+          assert.equal(new Set(parkNames).size,3);await p.locator('#demoOptical').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'panorama');
           await p.locator('#right').click();
           assert((await p.locator('#arinfo').innerText()).includes('15'));
           await p.waitForFunction(()=>Number(document.querySelector('#skyCanvas').dataset.cells)>0);
