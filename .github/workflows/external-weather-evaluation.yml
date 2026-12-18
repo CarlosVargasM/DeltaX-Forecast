@@ -77,6 +77,8 @@ jobs:
       - run: corepack enable
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo install wasm-bindgen-cli --locked
+      - name: Approve only esbuild native build
+        run: pnpm config set allowBuilds.esbuild true --location=project
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:wasm
       - run: pnpm build
