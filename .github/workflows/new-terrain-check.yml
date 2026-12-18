@@ -13,15 +13,17 @@ jobs:
           node-version: '22'
       - run: |
           node --check docs/meteorology-new/observations-v1.mjs
+          node --check docs/meteorology-new/storm-tracks-v1.mjs
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
+          const {components,matchStorms,selectedComponent,linearArrival}=await import('./docs/meteorology-new/storm-tracks-v1.mjs');
           const lm=await read('precipitation-index.json'), live=entries(lm,'live');assert(live.length>1);
           const fm=await read('forecast-index.json'), forecast=entries(fm,'forecast');assert.equal(forecast.length,209);const ff=getFrame(await read(forecast[0].path),forecast[0]);assert.equal(ff.kind,'forecast');assert.equal(ff.grid.packed.length,325);const hm=await read(EVENT+'index.json'),hist=entries(hm,'historical');
           assert.equal(hist.length,hm.frames);const peak=hist.reduce((a,b)=>b.statistics.max_mm_h>a.statistics.max_mm_h?b:a);
           const frame=getFrame(await read(peak.path),peak);assert(frame);
           const flashes=glmInterval(await read(peak.glmpath),frame);assert.equal(flashes.flashes.length,118);assert.equal(flashes.decoded,30);
-          const prev=hist[hist.indexOf(peak)-1],prior=getFrame(await read(prev.path),prev);assert(movement(prior,frame));
+          const prev=hist[hist.indexOf(peak)-1],prior=getFrame(await read(prev.path),prev);assert(movement(prior,frame));const systems=components(frame),tracks=matchStorms(prior,frame);assert.equal(systems.parts.reduce((a,p)=>a+p.count,0),frame.statistics.rainy);assert(tracks.tracks.size>0);const selected=selectedComponent(frame,null);assert.equal(selected.maximum,frame.statistics.max_mm_h);console.log(JSON.stringify({systems:systems.parts.length,matched:tracks.tracks.size,peakTrack:tracks.tracks.get(selected.id)?.kmh??null}));
           const r=directions(frame,{lat:9,lon:-79.55},flashes.flashes);assert(r.rain.length>0);
           console.log(JSON.stringify({live:live.length,history:hist.length,peak:peak.time,flashes:flashes.flashes.length,decoded:flashes.decoded,directionalCells:r.rain.length}));
           JS
@@ -40,7 +42,7 @@ jobs:
           await p.screenshot({path:'live.png'});
           await p.locator('#history').click();
           await p.waitForFunction(()=>/52[,.]9/.test(document.querySelector('#maximum').textContent)&&/118/.test(document.querySelector('#flashStatus').textContent),{},{timeout:120000});
-          await p.screenshot({path:'historical.png'});
+          assert((await p.locator('#trackInfo').innerText()).includes('Núcleo seleccionado'));await p.screenshot({path:'historical.png'});
           await p.locator('#terrain').click();
           for(const name of ['Cerro Ancón','Parque Metropolitano','BioMuseo y Parque']){
             await p.getByRole('button',{name,exact:true}).click();
