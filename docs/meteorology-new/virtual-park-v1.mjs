@@ -66,9 +66,9 @@ function renderSoftware(canvas,park,pose,focal,w,h,ratio){
  }
  return {records:park.mesh.records,faces:park.mesh.faces,eyeHeight:park.eyeHeight,groundElevation:park.groundElevation,observer:park.observer,backend:'canvas2d',visiblePolygons:polys.length};
 }
-export function renderVirtualPark(canvas,park,pose,focal){
+export function renderVirtualPark(canvas,park,pose,focal,fallback=canvas){
  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=window.devicePixelRatio||1;if(!(w>0&&h>0&&focal>0))return null;
- let r;try{r=renderer(canvas)}catch{return null}if(!r)return renderSoftware(canvas,park,pose,focal,w,h,ratio);const {gl,program}=r,ww=Math.round(w*ratio),hh=Math.round(h*ratio);
+ let r;try{r=renderer(canvas)}catch{renderers.set(canvas,null);r=null}if(!r){fallback.hidden=false;return renderSoftware(fallback,park,pose,focal,w,h,ratio)}const {gl,program}=r,ww=Math.round(w*ratio),hh=Math.round(h*ratio);
  if(canvas.width!==ww||canvas.height!==hh){canvas.width=ww;canvas.height=hh}
  gl.viewport(0,0,ww,hh);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  if(!park)return null;const basis=cameraBasis(pose,0);if(!basis)return null;
