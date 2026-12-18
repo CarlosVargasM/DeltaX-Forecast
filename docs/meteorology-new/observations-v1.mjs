@@ -4,7 +4,7 @@ export const BASE='https://raw.githubusercontent.com/CarlosVargasM/DeltaX-EarthE
 export const EVENT='events/2026-09-27/';
 export async function read(path,{fresh=false}={}){const r=await fetch(path.startsWith('https://')?path:BASE+path,{cache:fresh?'no-store':'default'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 export function entries(m,mode){
- const out=mode==='historical'?(m.hours??[]).flatMap(h=>(h.frames??[]).map(f=>({...f,path:EVENT+h.path,glmpath:EVENT+h.path.replace('rain/','lightning/')}))): (m.frames??[]).map(f=>({...f,glmpath:'live-glm/lightning/'+f.time.replace(/[-:]/g,'').slice(0,8)+f.time.slice(11,13)+'.json'}));
+ const out=mode==='historical'?(m.hours??[]).flatMap(h=>(h.frames??[]).map(f=>({...f,path:EVENT+h.path,glmpath:EVENT+h.path.replace('rain/','lightning/')}))):mode==='forecast'?(m.frames??[]): (m.frames??[]).map(f=>({...f,glmpath:'live-glm/lightning/'+f.time.replace(/[-:]/g,'').slice(0,8)+f.time.slice(11,13)+'.json'}));
  return out.filter(f=>Number.isFinite(Date.parse(f.time))&&typeof f.path==='string').sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
 }
 export function getFrame(payload,entry){const f=Array.isArray(payload?.frames)?payload.frames.find(f=>f.time===entry.time):payload?.time===entry.time?payload:null;return validFrame(f)?f:null}
