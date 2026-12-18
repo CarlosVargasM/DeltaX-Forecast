@@ -1,0 +1,48 @@
+name: NOAA GFS Panama
+on:
+  push:
+    paths:
+      - '.github/workflows/noaa-panama-gfs.yml'
+  workflow_dispatch:
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download latest available GFS precipitation forecasts
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.parse, datetime, pathlib, time
+          out=pathlib.Path('panama-gfs'); out.mkdir()
+          now=datetime.datetime.now(datetime.timezone.utc)
+          base='https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl'
+          def get(cycle,h):
+              day=cycle.strftime('%Y%m%d'); hh=cycle.strftime('%H')
+              q=dict(file=f'gfs.t{hh}z.pgrb2.0p25.f{h:03d}',lev_surface='on',var_APCP='on',var_PRATE='on',subregion='',leftlon=-83,rightlon=-77,toplat=10,bottomlat=7,dir=f'/gfs.{day}/{hh}/atmos')
+              with urllib.request.urlopen(base+'?'+urllib.parse.urlencode(q),timeout=90) as r: data=r.read()
+              if not data.startswith(b'GRIB') or not data.endswith(b'7777'): raise ValueError('Invalid GRIB response')
+              return data
+          cycle=now.replace(hour=now.hour//6*6,minute=0,second=0,microsecond=0)
+          for i in range(8):
+              try:
+                  get(cycle,1); break
+              except Exception as e:
+                  print(cycle,e); cycle-=datetime.timedelta(hours=6)
+          else: raise RuntimeError('No available GFS cycle')
+          print('Selected cycle',cycle)
+          for h in list(range(0,121))+list(range(123,385,3)):
+              for attempt in range(3):
+                  try:
+                      data=get(cycle,h)
+                      (out/f'gfs-{cycle:%Y%m%d%H}-f{h:03d}.grib2').write_bytes(data)
+                      print(h,len(data),flush=True); break
+                  except Exception:
+                      if attempt==2: raise
+                      time.sleep(10)
+              time.sleep(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noaa-gfs-panama
+          path: panama-gfs/
+          if-no-files-found: error
