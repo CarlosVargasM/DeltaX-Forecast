@@ -17,6 +17,7 @@ jobs:
           node --check docs/meteorology-new/cartography-v1.mjs
           node --check docs/meteorology-new/camera-axis-v1.mjs
           node --check docs/meteorology-new/rain-panorama-v2.mjs
+          node --check docs/meteorology-new/optical-bearing-v1.mjs
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {BASE,EVENT,read,entries,getFrame,glmInterval,movement,directions} from './docs/meteorology-new/observations-v1.mjs';
@@ -51,6 +52,20 @@ jobs:
           const pixel=pickPanorama({p,observer,frame,flashes:[{x:xy[0],y:xy[1],bearing:visible.center.bearing,km:visible.center.km,point:flashes.flashes[0]}]},...xy);
           assert.equal(pixel.kind,'flash');
           console.log(JSON.stringify({nativeRainCells:panorama.cells.length,localCells:panorama.local,rangeKM:panorama.range,selectedRate:picked.cell.rate}));
+          const {cameraBasis,fitFocal,opticalAngles,opticalRay,projectRay,skyPolygon,bearingWedge,bearingLine,angularData,bearingRain}=await import('./docs/meteorology-new/optical-bearing-v1.mjs');
+          const pose0={alpha:0,beta:90,gamma:0,absolute:true},pose1={alpha:15,beta:90,gamma:0,absolute:true},k={w:390,h:560,f:500};
+          const b0=cameraBasis(pose0),b1=cameraBasis(pose1),point=projectRay(b1,k,b0.forward),fit=fitFocal(pose0,pose1,point,k);
+          near(fit.f,500);near(fit.residualPx,0);
+          const center=opticalAngles(opticalRay(b0,k,k.w/2,k.h/2));near(center.bearing,0);near(center.elevation,0);
+          assert(opticalAngles(opticalRay(b0,k,k.w/2,k.h/4)).elevation>0);
+          const sky=skyPolygon(b0,k),wedge=bearingWedge(sky,b0,k,0,20),line=bearingLine(sky,b0,k,0);
+          assert(wedge.length>=3&&wedge.every(p=>p[0]>=k.w/2-1e-8));assert(line);near(line[0][0],k.w/2);near(line[1][0],k.w/2);
+          const zenith=opticalAngles(cameraBasis({alpha:0,beta:180,gamma:0,absolute:true}).forward);assert.equal(zenith.bearing,null);near(zenith.elevation,90);
+          assert.equal(cameraBasis({alpha:0,beta:90,gamma:0,absolute:false}),null);
+          const angular=angularData(panorama);assert(angular.segments.length>0);
+          const peakBearing=angular.segments.reduce((a,b)=>b.rate>a.rate?b:a);const br=bearingRain(angular,(peakBearing.start+peakBearing.end)/2);
+          assert.equal(br.maximum.cell.rate,peakBearing.rate);
+          console.log(JSON.stringify({opticalFocalPx:fit.f,residualPx:fit.residualPx,segments:angular.segments.length,peakBearingRate:br.maximum.cell.rate}));
           console.log(JSON.stringify({live:live.length,history:hist.length,peak:peak.time,flashes:flashes.flashes.length,decoded:flashes.decoded,directionalCells:r.rain.length}));
           JS
       - run: npm install playwright
@@ -103,6 +118,22 @@ jobs:
             await p.waitForFunction(()=>Number(document.querySelector('#skyCanvas').dataset.cells)>0&&document.querySelector('#arinfo').textContent.includes('Rumbo 0°'));
           } catch(e){console.log('CAMERA TEST STATE',JSON.stringify(await state()));await p.screenshot({path:'camera-debug.png'});throw e}
           await p.screenshot({path:'camera-sensor-test.png'});
+          // Calibrate a virtual fixed target against two explicit absolute poses; no real camera is used here.
+          await p.locator('#calibrate').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'calibrating');
+          await p.locator('#calibrate').click();
+          await p.evaluate(()=>{const e=new Event('deviceorientationabsolute');Object.defineProperties(e,{alpha:{value:15},beta:{value:90},gamma:{value:0},absolute:{value:true}});window.dispatchEvent(e)});
+          await p.waitForFunction(()=>document.querySelector('#arinfo').textContent.includes('Rumbo 345°'));
+          const calibrationTap=await p.evaluate(()=>{const b=document.querySelector('#skyCanvas').getBoundingClientRect(),f=b.width*1.2;return {x:b.left+b.width/2+f*Math.tan(15*Math.PI/180),y:b.top+b.height/2}});
+          await p.mouse.click(calibrationTap.x,calibrationTap.y);
+          await p.waitForFunction(()=>document.querySelector('#skyCanvas').dataset.optical==='calibrated'&&Number(document.querySelector('#skyCanvas').dataset.sectors)>0);
+          await p.screenshot({path:'camera-calibrated-horizon.png'});
+          await p.evaluate(()=>{const e=new Event('deviceorientationabsolute');Object.defineProperties(e,{alpha:{value:15},beta:{value:145},gamma:{value:0},absolute:{value:true}});window.dispatchEvent(e)});
+          await p.waitForFunction(()=>document.querySelector('#arinfo').textContent.includes('Elevación de cámara 55°')&&Number(document.querySelector('#skyCanvas').dataset.sectors)>0);
+          await p.screenshot({path:'camera-calibrated-sky.png'});
+          const selectionTap=await p.evaluate(()=>{const b=document.querySelector('#skyCanvas').getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height*.4}});
+          await p.mouse.click(selectionTap.x,selectionTap.y);assert((await p.locator('#arTarget').innerText()).includes('°'));
+          await p.locator('#opticalToggle').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'panorama');
+          await p.locator('#opticalToggle').click();assert.equal(await p.locator('#skyCanvas').getAttribute('data-optical'),'calibrated');
           await p.locator('#camera').click();assert(await p.evaluate(()=>document.querySelector('#video').srcObject===null));
           await p.locator('#map').click();await p.locator('#forecast').click();
           await p.waitForFunction(()=>document.querySelector('#flashStatus').textContent.includes('GFS 0,25°')&&Number(document.querySelector('#timeline').max)===208&&!document.querySelector('#maximum').textContent.includes('—'),{},{timeout:120000});
